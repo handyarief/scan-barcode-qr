@@ -1,0 +1,60 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode dari GitHub
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Siapkan Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Kumpulkan file web ke folder www
+        run: |
+          mkdir -p www
+          cp index.html *.js *.css logo.png manifest.json www/ 2>/dev/null || true
+
+      - name: Instal Capacitor & Plugin Google ML Kit
+        run: |
+          npm install
+          npx cap add android
+
+      - name: Tambahkan izin Kamera & ML Kit ke AndroidManifest
+        run: |
+          node -e '
+          const fs = require("fs");
+          const p = "android/app/src/main/AndroidManifest.xml";
+          let xml = fs.readFileSync(p, "utf8");
+          if (!xml.includes("android.permission.CAMERA")) {
+            xml = xml.replace("<application", "<uses-permission android:name=\"android.permission.CAMERA\" />\n    <application");
+          }
+          if (!xml.includes("com.google.mlkit.vision.DEPENDENCIES")) {
+            xml = xml.replace("</application>", "    <meta-data android:name=\"com.google.mlkit.vision.DEPENDENCIES\" android:value=\"ocr,barcode_ui,document_scanner\" />\n    </application>");
+          }
+          fs.writeFileSync(p, xml);
+          '
+
+      - name: Sinkronisasi & Rakit APK
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Unggah Hasil APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: scan-qr-lens-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
