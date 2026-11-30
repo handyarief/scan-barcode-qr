@@ -1,0 +1,13 @@
+{
+  "name": "scan-barcode-qr",
+  "version": "1.0.0",
+  "description": "Scanner Dokumen, OCR, dan QR Native",
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor-mlkit/document-scanner": "^6.0.0",
+    "@capacitor-mlkit/text-recognition": "^6.0.0",
+    "@capacitor-mlkit/barcode-scanning": "^6.0.0"
+  }
+}
