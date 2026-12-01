@@ -1,23 +1,36 @@
 package com.handyarief.scanlens;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
 import android.graphics.Rect;
+import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Base64;
-
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
-
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-
+import com.google.mlkit.vision.barcode.BarcodeScanner;
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions;
+import com.google.mlkit.vision.barcode.BarcodeScanning;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanner;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
@@ -27,9 +40,15 @@ import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
-
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -37,7 +56,7 @@ import java.util.concurrent.Executors;
 public class NativeLensPlugin extends Plugin {
     private ActivityResultLauncher<IntentSenderRequest> scannerLauncher;
     private PluginCall pendingScanCall;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService executor = Executors.newFixedThreadPool(2);
 
     @Override
     public void load() {
@@ -61,16 +80,34 @@ public class NativeLensPlugin extends Plugin {
                     return;
                 }
 
-                Uri imageUri = scanResult.getPages().get(0).getImageUri();
+                final int pageCount = scanResult.getPages().size();
+                final Uri firstImageUri = scanResult.getPages().get(0).getImageUri();
+                final GmsDocumentScanningResult.Pdf pdfResult = scanResult.getPdf();
+                final Uri pdfUri = pdfResult != null ? pdfResult.getUri() : null;
+
                 executor.execute(() -> {
                     try {
-                        String dataUrl = uriToDataUrl(imageUri);
+                        File cacheDir = getContext().getCacheDir();
+                        File cachedJpg = new File(cacheDir, "latest_scan.jpg");
+                        File cachedPdf = new File(cacheDir, "latest_scan.pdf");
+
+                        boolean hasPdf = false;
+                        if (pdfUri != null) {
+                            hasPdf = copyUriToFile(pdfUri, cachedPdf);
+                        } else if (cachedPdf.exists()) {
+                            cachedPdf.delete();
+                        }
+
+                        String dataUrl = processUriToJpegAndCache(firstImageUri, cachedJpg);
                         if (dataUrl == null || dataUrl.isEmpty()) {
                             call.reject("EMPTY_IMAGE");
                             return;
                         }
+
                         JSObject ret = new JSObject();
                         ret.put("dataUrl", dataUrl);
+                        ret.put("pageCount", pageCount);
+                        ret.put("hasPdf", hasPdf);
                         call.resolve(ret);
                     } catch (Exception e) {
                         call.reject("IMAGE_READ_ERROR: " + e.getMessage());
@@ -80,51 +117,137 @@ public class NativeLensPlugin extends Plugin {
         );
     }
 
-    private String uriToDataUrl(Uri uri) throws Exception {
-        InputStream is = getContext().getContentResolver().openInputStream(uri);
-        if (is == null) return "";
-        Bitmap orig = BitmapFactory.decodeStream(is);
-        is.close();
+    private boolean copyUriToFile(Uri sourceUri, File destFile) {
+        try (InputStream in = getContext().getContentResolver().openInputStream(sourceUri);
+             OutputStream out = new FileOutputStream(destFile)) {
+            if (in == null) return false;
+            byte[] buf = new byte[16384];
+            int len;
+            while ((len = in.read(buf)) > 0) {
+                out.write(buf, 0, len);
+            }
+            out.flush();
+            return destFile.exists() && destFile.length() > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private int readExifRotation(Uri uri) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return 0;
+        try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
+            if (is == null) return 0;
+            ExifInterface exif = new ExifInterface(is);
+            int orientation = exif.getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            );
+            if (orientation == ExifInterface.ORIENTATION_ROTATE_90) return 90;
+            if (orientation == ExifInterface.ORIENTATION_ROTATE_180) return 180;
+            if (orientation == ExifInterface.ORIENTATION_ROTATE_270) return 270;
+        } catch (Exception ignored) {}
+        return 0;
+    }
+
+    private String processUriToJpegAndCache(Uri uri, File cacheFile) throws Exception {
+        int rotation = readExifRotation(uri);
+        Bitmap orig;
+        try (InputStream is = getContext().getContentResolver().openInputStream(uri)) {
+            if (is == null) return "";
+            orig = BitmapFactory.decodeStream(is);
+        }
         if (orig == null) return "";
 
-        int w = orig.getWidth();
-        int h = orig.getHeight();
+        Bitmap oriented = orig;
+        if (rotation != 0) {
+            Matrix matrix = new Matrix();
+            matrix.postRotate(rotation);
+            oriented = Bitmap.createBitmap(orig, 0, 0, orig.getWidth(), orig.getHeight(), matrix, true);
+            if (oriented != orig) orig.recycle();
+        }
+
+        int w = oriented.getWidth();
+        int h = oriented.getHeight();
         int maxDim = Math.max(w, h);
-        Bitmap target = orig;
+        Bitmap target = oriented;
         if (maxDim > 2048) {
             float scale = 2048f / maxDim;
             target = Bitmap.createScaledBitmap(
-                orig,
+                oriented,
                 Math.max(1, Math.round(w * scale)),
                 Math.max(1, Math.round(h * scale)),
                 true
             );
+            if (target != oriented) oriented.recycle();
         }
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         target.compress(Bitmap.CompressFormat.JPEG, 92, baos);
         byte[] bytes = baos.toByteArray();
+        target.recycle();
+
+        try (FileOutputStream fos = new FileOutputStream(cacheFile)) {
+            fos.write(bytes);
+            fos.flush();
+        } catch (Exception ignored) {}
+
         String b64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
         return "data:image/jpeg;base64," + b64;
     }
 
+    private Bitmap decodeBase64ToBitmap(String rawBase64) {
+        if (rawBase64 == null || rawBase64.isEmpty()) return null;
+        String b64 = rawBase64;
+        int commaIdx = b64.indexOf(',');
+        if (commaIdx >= 0) {
+            b64 = b64.substring(commaIdx + 1);
+        }
+        byte[] decoded = Base64.decode(b64, Base64.DEFAULT);
+        return BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+    }
+
+    private String mapBarcodeFormatName(int format) {
+        switch (format) {
+            case Barcode.FORMAT_QR_CODE: return "QR_CODE";
+            case Barcode.FORMAT_CODE_128: return "CODE_128";
+            case Barcode.FORMAT_CODE_39: return "CODE_39";
+            case Barcode.FORMAT_CODE_93: return "CODE_93";
+            case Barcode.FORMAT_CODABAR: return "CODABAR";
+            case Barcode.FORMAT_DATA_MATRIX: return "DATA_MATRIX";
+            case Barcode.FORMAT_EAN_13: return "EAN_13";
+            case Barcode.FORMAT_EAN_8: return "EAN_8";
+            case Barcode.FORMAT_ITF: return "ITF";
+            case Barcode.FORMAT_UPC_A: return "UPC_A";
+            case Barcode.FORMAT_UPC_E: return "UPC_E";
+            case Barcode.FORMAT_PDF417: return "PDF_417";
+            case Barcode.FORMAT_AZTEC: return "AZTEC";
+            default: return "BARCODE";
+        }
+    }
+
+    // 1. CamScanner Native (Single / Multi-Page + PDF)
     @PluginMethod
     public void scanDocument(PluginCall call) {
         if (pendingScanCall != null) {
             pendingScanCall.reject("CANCELLED");
             pendingScanCall = null;
         }
-
         Activity activity = getActivity();
         if (activity == null) {
             call.reject("NO_ACTIVITY");
             return;
         }
 
+        int requestedLimit = call.getInt("pageLimit", 1);
+        int pageLimit = Math.max(1, Math.min(20, requestedLimit));
+
         GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
-            .setPageLimit(1)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setPageLimit(pageLimit)
+            .setResultFormats(
+                GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
+                GmsDocumentScannerOptions.RESULT_FORMAT_PDF
+            )
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build();
 
@@ -132,7 +255,7 @@ public class NativeLensPlugin extends Plugin {
         pendingScanCall = call;
 
         scanner.getStartScanIntent(activity)
-            .addOnSuccessListener(intentSender -> {
+            .addOnSuccessListener(intentSender -> activity.runOnUiThread(() -> {
                 try {
                     IntentSenderRequest req = new IntentSenderRequest.Builder(intentSender).build();
                     scannerLauncher.launch(req);
@@ -143,7 +266,7 @@ public class NativeLensPlugin extends Plugin {
                         failedCall.reject("LAUNCH_ERROR: " + e.getMessage());
                     }
                 }
-            })
+            }))
             .addOnFailureListener(e -> {
                 PluginCall failedCall = pendingScanCall;
                 pendingScanCall = null;
@@ -153,6 +276,49 @@ public class NativeLensPlugin extends Plugin {
             });
     }
 
+    // 2. Live Barcode & QR Scanner Native (Google Code Scanner + Auto-Zoom)
+    @PluginMethod
+    public void scanBarcode(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("NO_ACTIVITY");
+            return;
+        }
+
+        activity.runOnUiThread(() -> {
+            try {
+                GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                    .enableAutoZoom()
+                    .build();
+
+                GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(activity, options);
+                scanner.startScan()
+                    .addOnSuccessListener(barcode -> {
+                        String rawValue = barcode.getRawValue();
+                        String displayValue = barcode.getDisplayValue();
+                        String text = (rawValue != null && !rawValue.trim().isEmpty())
+                            ? rawValue.trim()
+                            : (displayValue != null ? displayValue.trim() : "");
+                        if (text.isEmpty()) {
+                            call.reject("EMPTY_BARCODE");
+                            return;
+                        }
+                        JSObject ret = new JSObject();
+                        ret.put("rawValue", text);
+                        ret.put("displayValue", displayValue != null ? displayValue.trim() : text);
+                        ret.put("format", mapBarcodeFormatName(barcode.getFormat()));
+                        call.resolve(ret);
+                    })
+                    .addOnCanceledListener(() -> call.reject("CANCELLED"))
+                    .addOnFailureListener(e -> call.reject("BARCODE_SCAN_ERROR: " + e.getMessage()));
+            } catch (Exception e) {
+                call.reject("BARCODE_INIT_ERROR: " + e.getMessage());
+            }
+        });
+    }
+
+    // 3. Google Lens OCR v2 (Offline per-kata & per-karakter)
     @PluginMethod
     public void recognizeText(PluginCall call) {
         String rawBase64 = call.getString("base64", "");
@@ -163,14 +329,7 @@ public class NativeLensPlugin extends Plugin {
 
         executor.execute(() -> {
             try {
-                String b64 = rawBase64;
-                int commaIdx = b64.indexOf(',');
-                if (commaIdx >= 0) {
-                    b64 = b64.substring(commaIdx + 1);
-                }
-
-                byte[] decoded = Base64.decode(b64, Base64.DEFAULT);
-                Bitmap bitmap = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+                Bitmap bitmap = decodeBase64ToBitmap(rawBase64);
                 if (bitmap == null) {
                     call.reject("DECODE_ERROR");
                     return;
@@ -242,5 +401,196 @@ public class NativeLensPlugin extends Plugin {
             }
         });
     }
-}
 
+    // 4. Google Lens Deteksi Barcode/QR di Dalam Foto (Multi-Barcode + Bounding Box)
+    @PluginMethod
+    public void detectBarcodes(PluginCall call) {
+        String rawBase64 = call.getString("base64", "");
+        if (rawBase64 == null || rawBase64.isEmpty()) {
+            call.reject("EMPTY_BASE64");
+            return;
+        }
+
+        executor.execute(() -> {
+            try {
+                Bitmap bitmap = decodeBase64ToBitmap(rawBase64);
+                if (bitmap == null) {
+                    call.reject("DECODE_ERROR");
+                    return;
+                }
+
+                final int imgW = bitmap.getWidth();
+                final int imgH = bitmap.getHeight();
+                InputImage inputImage = InputImage.fromBitmap(bitmap, 0);
+                BarcodeScannerOptions options = new BarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                    .build();
+                BarcodeScanner scanner = BarcodeScanning.getClient(options);
+
+                scanner.process(inputImage)
+                    .addOnSuccessListener(barcodes -> {
+                        JSArray items = new JSArray();
+                        for (Barcode bc : barcodes) {
+                            String val = bc.getRawValue();
+                            if (val == null || val.trim().isEmpty()) {
+                                val = bc.getDisplayValue();
+                            }
+                            Rect box = bc.getBoundingBox();
+                            if (val == null || val.trim().isEmpty() || box == null) continue;
+
+                            JSObject obj = new JSObject();
+                            obj.put("text", val.trim());
+                            obj.put("format", mapBarcodeFormatName(bc.getFormat()));
+                            JSObject bbox = new JSObject();
+                            bbox.put("x0", box.left);
+                            bbox.put("y0", box.top);
+                            bbox.put("x1", box.right);
+                            bbox.put("y1", box.bottom);
+                            obj.put("bbox", bbox);
+                            items.put(obj);
+                        }
+
+                        JSObject ret = new JSObject();
+                        ret.put("width", imgW);
+                        ret.put("height", imgH);
+                        ret.put("barcodes", items);
+                        scanner.close();
+                        call.resolve(ret);
+                    })
+                    .addOnFailureListener(e -> {
+                        scanner.close();
+                        call.reject("BARCODE_PHOTO_ERROR: " + e.getMessage());
+                    });
+            } catch (Exception e) {
+                call.reject("BARCODE_PHOTO_EXCEPTION: " + e.getMessage());
+            }
+        });
+    }
+
+    // 5. CamScanner Simpan & Bagikan Hasil Scan (PDF / JPG Bersih)
+    @PluginMethod
+    public void saveOrShareDocument(PluginCall call) {
+        final String type = call.getString("type", "image"); // "pdf" atau "image"
+        final String action = call.getString("action", "share"); // "save" atau "share"
+        final String rawBase64 = call.getString("base64", "");
+
+        executor.execute(() -> {
+            try {
+                boolean isPdf = "pdf".equalsIgnoreCase(type);
+                String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                String fileName = isPdf ? ("ScanLens_" + stamp + ".pdf") : ("ScanLens_" + stamp + ".jpg");
+                String mimeType = isPdf ? "application/pdf" : "image/jpeg";
+
+                byte[] payload = null;
+                File cacheDir = getContext().getCacheDir();
+                if (isPdf) {
+                    File cachedPdf = new File(cacheDir, "latest_scan.pdf");
+                    if (cachedPdf.exists() && cachedPdf.length() > 0) {
+                        payload = readFileBytes(cachedPdf);
+                    }
+                } else {
+                    if (rawBase64 != null && !rawBase64.isEmpty()) {
+                        String b64 = rawBase64;
+                        int commaIdx = b64.indexOf(',');
+                        if (commaIdx >= 0) b64 = b64.substring(commaIdx + 1);
+                        payload = Base64.decode(b64, Base64.DEFAULT);
+                    } else {
+                        File cachedJpg = new File(cacheDir, "latest_scan.jpg");
+                        if (cachedJpg.exists() && cachedJpg.length() > 0) {
+                            payload = readFileBytes(cachedJpg);
+                        }
+                    }
+                }
+
+                if (payload == null || payload.length == 0) {
+                    call.reject(isPdf ? "NO_PDF_AVAILABLE" : "NO_IMAGE_AVAILABLE");
+                    return;
+                }
+
+                Uri contentUri = null;
+                String savedLocation = fileName;
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContext().getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                    if (isPdf) {
+                        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ScanLens");
+                        contentUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                        savedLocation = "Downloads/ScanLens/" + fileName;
+                    } else {
+                        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ScanLens");
+                        contentUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                        savedLocation = "Pictures/ScanLens/" + fileName;
+                    }
+
+                    if (contentUri != null) {
+                        try (OutputStream os = resolver.openOutputStream(contentUri)) {
+                            if (os != null) {
+                                os.write(payload);
+                                os.flush();
+                            }
+                        }
+                    }
+                } else {
+                    File outDir = getContext().getExternalFilesDir(
+                        isPdf ? Environment.DIRECTORY_DOCUMENTS : Environment.DIRECTORY_PICTURES
+                    );
+                    if (outDir != null && !outDir.exists()) outDir.mkdirs();
+                    File outFile = new File(outDir != null ? outDir : cacheDir, fileName);
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(payload);
+                        fos.flush();
+                    }
+                    savedLocation = outFile.getAbsolutePath();
+                    try {
+                        contentUri = FileProvider.getUriForFile(
+                            getContext(),
+                            getContext().getPackageName() + ".fileprovider",
+                            outFile
+                        );
+                    } catch (Exception ignored) {}
+                }
+
+                if ("share".equalsIgnoreCase(action) && contentUri != null) {
+                    final Uri shareUri = contentUri;
+                    Activity activity = getActivity();
+                    if (activity != null) {
+                        activity.runOnUiThread(() -> {
+                            try {
+                                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                                shareIntent.setType(mimeType);
+                                shareIntent.putExtra(Intent.EXTRA_STREAM, shareUri);
+                                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                activity.startActivity(
+                                    Intent.createChooser(shareIntent, isPdf ? "Bagikan Dokumen PDF" : "Bagikan Hasil Scan")
+                                );
+                            } catch (Exception ignored) {}
+                        });
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("saved", true);
+                ret.put("fileName", fileName);
+                ret.put("location", savedLocation);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("EXPORT_ERROR: " + e.getMessage());
+            }
+        });
+    }
+
+    private byte[] readFileBytes(File file) throws Exception {
+        try (FileInputStream fis = new FileInputStream(file);
+             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[16384];
+            int len;
+            while ((len = fis.read(buf)) > 0) {
+                baos.write(buf, 0, len);
+            }
+            return baos.toByteArray();
+        }
+    }
+}
