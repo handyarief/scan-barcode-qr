@@ -138,6 +138,8 @@ function openPhotoLensPanel() {
 }
 
 function closePhotoLensPanel(fromBack = false) {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
+
   if (!fromBack && photoLensOverlay && photoLensOverlay.classList.contains("open")) {
     if (activeAppFeature === "scan-to-excel" && isExcelTextPhotoMode && excelPhotoHistoryDepth > 1) {
       const depthToPop = excelPhotoHistoryDepth;
@@ -147,15 +149,17 @@ function closePhotoLensPanel(fromBack = false) {
       photoLensOverlay.classList.remove("open");
       if (photoShutterBtn) photoShutterBtn.classList.remove("active");
       exitExcelTextPhotoMode(true);
-      ignorePopStateCount = depthToPop;
-      try {
-        window.history.go(-depthToPop);
-      } catch (err) {
-        ignorePopStateCount = 0;
+      if (useHistory) {
+        ignorePopStateCount = depthToPop;
+        try {
+          window.history.go(-depthToPop);
+        } catch (err) {
+          ignorePopStateCount = 0;
+        }
       }
       return;
     }
-    if (window.history.length > 1) {
+    if (useHistory && window.history.length > 1) {
       window.history.back();
       return;
     }
@@ -174,11 +178,13 @@ function closePhotoLensPanel(fromBack = false) {
     if (fromBack && excelPhotoHistoryDepth > 1) {
       excelPhotoHistoryDepth = 0;
       exitExcelTextPhotoMode(true);
-      ignorePopStateCount = 1;
-      try {
-        window.history.go(-1);
-      } catch (err) {
-        ignorePopStateCount = 0;
+      if (useHistory) {
+        ignorePopStateCount = 1;
+        try {
+          window.history.go(-1);
+        } catch (err) {
+          ignorePopStateCount = 0;
+        }
       }
       return;
     }
@@ -188,6 +194,9 @@ function closePhotoLensPanel(fromBack = false) {
 
   if (activeAppFeature === "text-to-qr") {
     currentRoute = "text-to-qr";
+    if (typeof syncHeaderBackButton === "function") {
+      syncHeaderBackButton(currentRoute);
+    }
   }
 
   if (!isScanLocked && activeAppFeature !== "menu") {
@@ -1611,7 +1620,7 @@ async function applyDetectedPhotoText(rawImageUrl) {
     );
     if (token !== ocrRunToken) return;
 
-    // Prioritas 2 (Web Vercel / cadangan): Tesseract.js
+    // Prioritas 2 (Cadangan): Tesseract.js
     if (!Array.isArray(detectedWords) || detectedWords.length === 0) {
       const ocrPrep = buildOcrCanvasFromImage(img, false, barcodeItems);
       detectedWords = await detectWordBoxesWithTesseract(ocrPrep, img, barcodeItems);
@@ -2330,6 +2339,9 @@ function retakePhotoOnly() {
   } else if (activeAppFeature === "scan-to-excel" && isExcelTextPhotoMode) {
     currentRoute = "scan-to-excel-scan:text-mode";
   }
+  if (typeof syncHeaderBackButton === "function") {
+    syncHeaderBackButton(currentRoute);
+  }
   if (!isScanLocked && activeAppFeature !== "menu") {
     resumeCameraForNextScan();
   }
@@ -2405,6 +2417,7 @@ function writeTextToClipboardSafe(text) {
 }
 
 function copyPhotoText() {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
   const { text: targetVal, hasSelection } = getSelectedPhotoSelection();
   if (!targetVal) {
     setPhotoLensStatus(
@@ -2428,7 +2441,7 @@ function copyPhotoText() {
     if (photoShutterBtn) photoShutterBtn.classList.remove("active");
     exitExcelTextPhotoMode(true);
     showExcelScanToast(`Teks disalin: ${targetVal}`);
-    if (depthToPop > 0) {
+    if (useHistory && depthToPop > 0) {
       ignorePopStateCount = depthToPop;
       try {
         window.history.go(-depthToPop);
@@ -2448,6 +2461,7 @@ function copyPhotoText() {
 }
 
 function createBarcodeFromPhotoText() {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
   const { text: targetVal, format: detectedFormat, hasSelection } = getSelectedPhotoSelection();
   if (!targetVal) {
     setPhotoLensStatus(
@@ -2479,7 +2493,7 @@ function createBarcodeFromPhotoText() {
     exitExcelTextPhotoMode(true);
     addScannedItemToExcel(targetVal);
 
-    if (depthToPop > 0) {
+    if (useHistory && depthToPop > 0) {
       ignorePopStateCount = depthToPop;
       try {
         window.history.go(-depthToPop);
