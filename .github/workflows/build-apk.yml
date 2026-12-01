@@ -31,7 +31,7 @@ jobs:
           npm install
           npx cap add android
 
-      - name: Pasang Plugin Native ML Kit (Document Scanner & OCR)
+      - name: Pasang Plugin Native ML Kit (CamScanner, Lens OCR & Barcode Auto-Zoom)
         run: |
           mkdir -p android/app/src/main/java/com/handyarief/scanlens
           cp native-android/NativeLensPlugin.java android/app/src/main/java/com/handyarief/scanlens/NativeLensPlugin.java
@@ -54,38 +54,4 @@ jobs:
             const p = "android/app/build.gradle";
             let g = fs.readFileSync(p, "utf8");
             if (!g.includes("com.google.mlkit:text-recognition")) {
-              g = g.replace(
-                /implementation\s+project\([\x27"]:capacitor-android[\x27"]\)/,
-                "$&\n    implementation \x27com.google.mlkit:text-recognition:16.0.1\x27\n    implementation \x27com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1\x27"
-              );
-              fs.writeFileSync(p, g);
-            }
-          '
-
-      - name: Tambahkan izin Kamera & ML Kit ke AndroidManifest
-        run: |
-          node -e '
-            const fs = require("fs");
-            const p = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(p, "utf8");
-            if (!xml.includes("android.permission.CAMERA")) {
-              xml = xml.replace("<application", "<uses-permission android:name=\"android.permission.CAMERA\" />\n    <application");
-            }
-            if (!xml.includes("com.google.mlkit.vision.DEPENDENCIES")) {
-              xml = xml.replace("</application>", "    <meta-data android:name=\"com.google.mlkit.vision.DEPENDENCIES\" android:value=\"ocr,barcode_ui,document_scanner\" />\n    </application>");
-            }
-            fs.writeFileSync(p, xml);
-          '
-
-      - name: Sinkronisasi & Rakit APK
-        run: |
-          npx cap sync android
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Unggah Hasil APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: scan-qr-lens-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+              g =
