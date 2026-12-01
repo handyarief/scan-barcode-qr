@@ -1,4 +1,11 @@
-// 5. Navigasi Berbasis Tombol Back HP (History API + Popstate) & Native App Bar Sync
+// 5. Navigasi Berbasis Tombol Back Fisik HP (Capacitor Native App + Fallback History API) & Native App Bar Sync
+let isNativeBackListenerBound = false;
+let isHandlingBackAction = false;
+
+function shouldUseBrowserHistory() {
+  return !(typeof isCapacitorNativeApp === "function" && isCapacitorNativeApp());
+}
+
 function syncHeaderBackButton(routeName) {
   if (!headerBackBtn) return;
   const showBack = routeName !== "menu";
@@ -8,7 +15,7 @@ function syncHeaderBackButton(routeName) {
 function pushAppHistoryState(routeName) {
   currentRoute = routeName;
   syncHeaderBackButton(routeName);
-  if (isHandlingPopState) return;
+  if (!shouldUseBrowserHistory() || isHandlingPopState) return;
   try {
     window.history.pushState({ appRoute: routeName }, "");
   } catch (err) {}
@@ -17,27 +24,23 @@ function pushAppHistoryState(routeName) {
 function replaceAppHistoryState(routeName) {
   currentRoute = routeName;
   syncHeaderBackButton(routeName);
+  if (!shouldUseBrowserHistory()) return;
   try {
     window.history.replaceState({ appRoute: routeName }, "");
   } catch (err) {}
 }
 
-try {
-  window.history.replaceState({ appRoute: "menu" }, "");
-} catch (err) {}
+if (shouldUseBrowserHistory()) {
+  try {
+    window.history.replaceState({ appRoute: "menu" }, "");
+  } catch (err) {}
+}
 syncHeaderBackButton("menu");
 
-window.addEventListener("popstate", () => {
-  if (ignorePopStateCount > 0) {
-    ignorePopStateCount -= 1;
-    return;
-  }
-  if (ignoreNextSheetPopState) {
-    ignoreNextSheetPopState = false;
-    return;
-  }
+function handleAppBackAction(fromNativeBack = false) {
+  if (isHandlingBackAction) return;
+  isHandlingBackAction = true;
 
-  isHandlingPopState = true;
   try {
     if (excelPreviewModal && excelPreviewModal.classList.contains("open")) {
       closeExcelTaskPreview(true);
@@ -62,15 +65,66 @@ window.addEventListener("popstate", () => {
 
     if (currentRoute === "scan-to-excel-scan" || (activeAppFeature === "scan-to-excel" && activeExcelTaskId)) {
       openExcelTaskHubView(true);
-    } else if (currentRoute === "scan-to-excel-new") {
+      return;
+    }
+    if (currentRoute === "scan-to-excel-new") {
       openExcelTaskHubView(true);
-    } else if (
+      return;
+    }
+    if (
       currentRoute === "scan-to-excel-hub" ||
       currentRoute === "1d-to-qr" ||
-      currentRoute === "text-to-qr"
+      currentRoute === "text-to-qr" ||
+      activeAppFeature !== "menu"
     ) {
       backToMainMenu(true);
+      return;
     }
+
+    if (fromNativeBack && !shouldUseBrowserHistory()) {
+      const appPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (appPlugin && typeof appPlugin.exitApp === "function") {
+        try {
+          appPlugin.exitApp();
+        } catch (err) {}
+      }
+    }
+  } finally {
+    isHandlingBackAction = false;
+  }
+}
+
+function initNativeAndroidBackButton() {
+  if (isNativeBackListenerBound || shouldUseBrowserHistory()) return;
+  const appPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (!appPlugin || typeof appPlugin.addListener !== "function") return;
+
+  isNativeBackListenerBound = true;
+  appPlugin.addListener("backButton", () => {
+    if (typeof triggerHapticFeedback === "function") {
+      triggerHapticFeedback("light");
+    }
+    handleAppBackAction(true);
+  });
+}
+
+initNativeAndroidBackButton();
+document.addEventListener("DOMContentLoaded", initNativeAndroidBackButton);
+
+window.addEventListener("popstate", () => {
+  if (!shouldUseBrowserHistory()) return;
+  if (ignorePopStateCount > 0) {
+    ignorePopStateCount -= 1;
+    return;
+  }
+  if (ignoreNextSheetPopState) {
+    ignoreNextSheetPopState = false;
+    return;
+  }
+
+  isHandlingPopState = true;
+  try {
+    handleAppBackAction(false);
   } finally {
     isHandlingPopState = false;
   }
@@ -80,6 +134,12 @@ function navigateBackOneStep() {
   if (typeof triggerHapticFeedback === "function") {
     triggerHapticFeedback("light");
   }
+
+  if (!shouldUseBrowserHistory()) {
+    handleAppBackAction(false);
+    return;
+  }
+
   if (excelPreviewModal && excelPreviewModal.classList.contains("open")) {
     closeExcelTaskPreview(false);
     return;
@@ -258,7 +318,7 @@ function enterExcelTextPhotoMode() {
 
 function exitExcelTextPhotoMode(fromBack = false) {
   if (!isExcelTextPhotoMode) return;
-  if (!fromBack && excelPhotoHistoryDepth > 0 && window.history.length > 1) {
+  if (!fromBack && shouldUseBrowserHistory() && excelPhotoHistoryDepth > 0 && window.history.length > 1) {
     window.history.back();
     return;
   }
