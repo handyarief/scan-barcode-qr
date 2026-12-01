@@ -169,7 +169,8 @@ function closeScanSheetOnly() {
 }
 
 function dismissScanSheet(fromBack = false) {
-  if (!fromBack && scanResultSheet && scanResultSheet.classList.contains("open")) {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
+  if (!fromBack && useHistory && scanResultSheet && scanResultSheet.classList.contains("open")) {
     if (isSheetHistoryPushed && window.history.length > 1) {
       window.history.back();
       return;
@@ -198,6 +199,7 @@ function dismissScanSheet(fromBack = false) {
 }
 
 function copyScanSheetValue() {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
   const activeCode = (pendingScanData && pendingScanData.text) || lastScanned;
   if (!activeCode) return;
 
@@ -218,7 +220,7 @@ function copyScanSheetValue() {
     }, 1400);
   }
 
-  const shouldPopSheetHistory = Boolean(isSheetHistoryPushed && window.history.length > 1);
+  const shouldPopSheetHistory = Boolean(useHistory && isSheetHistoryPushed && window.history.length > 1);
   isSheetHistoryPushed = false;
   closeScanSheetOnly();
   isScanLocked = false;
@@ -267,6 +269,7 @@ function openFullscreenQrModalDirect() {
 }
 
 function completeScan() {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
   if (isPendingScanDuplicate) {
     dismissScanSheet(false);
     return;
@@ -289,7 +292,7 @@ function completeScan() {
     if (typeof syncHeaderBackButton === "function") {
       syncHeaderBackButton(currentRoute);
     }
-    if (isSheetHistoryPushed && window.history.length > 1) {
+    if (useHistory && isSheetHistoryPushed && window.history.length > 1) {
       isSheetHistoryPushed = false;
       ignoreNextSheetPopState = true;
       try {
@@ -297,6 +300,8 @@ function completeScan() {
       } catch (err) {
         ignoreNextSheetPopState = false;
       }
+    } else {
+      isSheetHistoryPushed = false;
     }
     resumeCameraForNextScan();
     return;
@@ -529,7 +534,8 @@ function downloadQR() {
 }
 
 function resetScan(fromBack = false) {
-  if (!fromBack && fullscreenQrModal && fullscreenQrModal.classList.contains("open")) {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
+  if (!fromBack && useHistory && fullscreenQrModal && fullscreenQrModal.classList.contains("open")) {
     if (window.history.length > 1) {
       window.history.back();
       return;
