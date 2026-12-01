@@ -237,7 +237,8 @@ function closeExcelPreviewModalOnly() {
 }
 
 function closeExcelTaskPreview(fromBack = false) {
-  if (!fromBack && excelPreviewModal && excelPreviewModal.classList.contains("open")) {
+  const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
+  if (!fromBack && useHistory && excelPreviewModal && excelPreviewModal.classList.contains("open")) {
     if (window.history.length > 1) {
       window.history.back();
       return;
@@ -245,6 +246,9 @@ function closeExcelTaskPreview(fromBack = false) {
   }
   closeExcelPreviewModalOnly();
   currentRoute = "scan-to-excel-hub";
+  if (typeof syncHeaderBackButton === "function") {
+    syncHeaderBackButton(currentRoute);
+  }
 }
 
 function downloadPreviewedExcelTask() {
