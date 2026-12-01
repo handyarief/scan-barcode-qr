@@ -1,7 +1,83 @@
-// 7. Engine Foto Lens: Framing Presisi Live Preview -> Deteksi Cepat & Rapi Ala Google Lens
+// 7. Engine Foto Lens: Document Scanner Native + Google ML Kit OCR (APK) & Fallback Web
 let ocrPreloadPromise = null;
 let startHandleEl = null;
 let endHandleEl = null;
+
+function getNativeLensPlugin() {
+  if (
+    typeof window !== "undefined" &&
+    window.Capacitor &&
+    typeof window.Capacitor.isNativePlatform === "function" &&
+    window.Capacitor.isNativePlatform() &&
+    window.Capacitor.Plugins &&
+    window.Capacitor.Plugins.NativeLens
+  ) {
+    return window.Capacitor.Plugins.NativeLens;
+  }
+  return null;
+}
+
+async function detectWordBoxesWithNativeMlKit(rawImageUrl, expectedW, expectedH) {
+  const plugin = getNativeLensPlugin();
+  if (!plugin || typeof plugin.recognizeText !== "function" || !rawImageUrl) {
+    return null;
+  }
+
+  try {
+    const res = await withPromiseTimeout(
+      plugin.recognizeText({ base64: rawImageUrl }),
+      15000,
+      null
+    );
+    if (!res || !Array.isArray(res.words)) return null;
+
+    const srcW = Number(res.width) || expectedW || 1;
+    const srcH = Number(res.height) || expectedH || 1;
+    const scaleX = expectedW && srcW ? expectedW / srcW : 1;
+    const scaleY = expectedH && srcH ? expectedH / srcH : 1;
+
+    return res.words
+      .map((w) => {
+        const cleanStr = sanitizeOcrToken(w && w.text ? w.text : "");
+        if (!cleanStr || !w.bbox) return null;
+
+        const x0 = Math.max(0, (Number(w.bbox.x0) || 0) * scaleX);
+        const y0 = Math.max(0, (Number(w.bbox.y0) || 0) * scaleY);
+        const x1 = Math.max(x0 + 2, (Number(w.bbox.x1) || 0) * scaleX);
+        const y1 = Math.max(y0 + 2, (Number(w.bbox.y1) || 0) * scaleY);
+        const boxW = x1 - x0;
+        const boxH = y1 - y0;
+        const isVertical = cleanStr.length >= 3 && boxH > boxW * 1.6;
+
+        let chars = [];
+        if (Array.isArray(w.chars) && w.chars.length === Array.from(cleanStr).length) {
+          chars = w.chars.map((c) => ({
+            char: String(c.char || ""),
+            bbox: {
+              x0: Math.max(0, (Number(c.bbox?.x0) || 0) * scaleX),
+              y0: Math.max(0, (Number(c.bbox?.y0) || 0) * scaleY),
+              x1: Math.max(0, (Number(c.bbox?.x1) || 0) * scaleX),
+              y1: Math.max(0, (Number(c.bbox?.y1) || 0) * scaleY)
+            }
+          }));
+        } else {
+          chars = extractWordCharBoxes(null, cleanStr, { x0, y0, x1, y1 }, isVertical);
+        }
+
+        return {
+          type: "word",
+          text: cleanStr,
+          isVertical,
+          confidence: typeof w.confidence === "number" ? w.confidence : 95,
+          bbox: { x0, y0, x1, y1 },
+          chars
+        };
+      })
+      .filter(Boolean);
+  } catch (err) {
+    return null;
+  }
+}
 
 function setPhotoLensStatus(msg, hide = false) {
   if (!photoLensStatus) return;
@@ -298,6 +374,9 @@ async function getPersistentOcrWorker() {
 }
 
 function preloadOcrWorker() {
+  if (getNativeLensPlugin()) {
+    return Promise.resolve(null);
+  }
   if (!ocrPreloadPromise) {
     ocrPreloadPromise = withPromiseTimeout(getPersistentOcrWorker(), 15000, null).catch(() => null);
   }
@@ -336,7 +415,6 @@ function computeGrayArray(img, targetMaxDim) {
   return { canvas, ctx, imageData, gray, scale, width, height };
 }
 
-// Kanvas OCR internal dengan normalisasi persentil kertas terang & masking area barcode aman
 function buildOcrCanvasFromImage(img, invertDarkBg = false, maskRegions = []) {
   const naturalW = img.naturalWidth || img.width;
   const naturalH = img.naturalHeight || img.height;
@@ -465,7 +543,6 @@ function buildOcrCanvasFromImage(img, invertDarkBg = false, maskRegions = []) {
 
     ctx.putImageData(imageData, 0, 0);
 
-    // Mask bagian dalam barcode/QR yang terkonfirmasi agar batang garis tidak dibaca sebagai huruf
     if (Array.isArray(maskRegions) && maskRegions.length > 0) {
       ctx.fillStyle = "#ffffff";
       maskRegions.forEach((item) => {
@@ -478,7 +555,6 @@ function buildOcrCanvasFromImage(img, invertDarkBg = false, maskRegions = []) {
         const bh = by1 - by0;
         if (bw <= 8 || bh <= 8) return;
 
-        // Sisakan sedikit margin atas-bawah agar teks tepat di bawah/atas barcode tetap terbaca OCR
         const mx0 = Math.max(0, Math.floor(bx0 + bw * 0.03));
         const my0 = Math.max(0, Math.floor(by0 + bh * 0.05));
         const mx1 = Math.min(width, Math.ceil(bx1 - bw * 0.03));
@@ -525,8 +601,6 @@ function createRotatedCanvasForOcr(sourceCanvas, angleDeg) {
 
 function unrotateBboxToSource(bbox, rotW, rotH, angleDeg) {
   if (angleDeg === 270) {
-    // Rotasi -90 deg: (rx, ry) pada rotCanvas (rotW x rotH) berasal dari (sx, sy) pada (rotH x rotW):
-    // rx = sy, ry = rotW - 1 - sx  =>  sx = rotW - 1 - ry, sy = rx
     return {
       x0: Math.max(0, rotW - 1 - bbox.y1),
       y0: Math.max(0, bbox.x0),
@@ -535,7 +609,6 @@ function unrotateBboxToSource(bbox, rotW, rotH, angleDeg) {
     };
   }
   if (angleDeg === 90) {
-    // Rotasi +90 deg: rx = rotH - 1 - sy, ry = sx  =>  sx = ry, sy = rotH - 1 - rx
     return {
       x0: Math.max(0, bbox.y0),
       y0: Math.max(0, rotH - 1 - bbox.x1),
@@ -651,7 +724,6 @@ function filterValidPhotoBarcodeBoxes(items, imgWidth, imgHeight) {
     const fmt = String(item.format || "").toUpperCase();
     const is2D = fmt.includes("QR") || fmt.includes("DATA_MATRIX") || fmt.includes("AZTEC") || fmt.includes("PDF417");
 
-    // Tolak bounding box anomali yang membungkus blok stiker besar/seluruh label pada foto multi-item
     if (!is2D && areaRatio > 0.16 && widthRatio > 0.55 && heightRatio > 0.22) {
       return false;
     }
@@ -743,7 +815,7 @@ async function detectConfirmedBarcodesFromImage(img, allowSlowFallback = false) 
 
   const prep = computeGrayArray(img, Math.min(1800, Math.max(imgW, imgH)));
   if (prep.ctx && prep.gray.length) {
-    const { ctx, imageData, gray, width, height } = prep;
+    const { ctx, imageData, gray } = prep;
     const data = imageData.data;
     for (let i = 0, p = 0; p < gray.length; i += 4, p += 1) {
       const c = Math.max(0, Math.min(255, Math.round((gray[p] - 128) * 1.45 + 128)));
@@ -801,7 +873,6 @@ function isBoxOverlappingBarcode(wordBbox, barcodeItems) {
 
   return barcodeItems.some((bc) => {
     const b = bc.bbox;
-    // Gunakan area inti bagian atas-tengah barcode agar teks di bawah barcode tidak ikut tersaring
     const coreY1 = b.y0 + (b.y1 - b.y0) * 0.82;
     if (cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= coreY1) {
       return true;
@@ -922,7 +993,6 @@ function extractWordCharBoxes(rawWord, cleanStr, wordBbox, isVertical = false) {
     }));
   }
 
-  // Fallback pembagian proporsional akurat bila simbol Tesseract tidak tersedia
   const result = [];
   if (isVertical) {
     const totalH = Math.max(1, wordBbox.y1 - wordBbox.y0);
@@ -1355,7 +1425,6 @@ async function detectWordBoxesWithTesseract(ocrPrep, img, knownBarcodes = []) {
       combined = mergeOcrWordPasses(combined, invWords);
     }
 
-    // Jika hasil teks horizontal masih sedikit (mis. teks vertikal seperti RH-04-05-C), jalankan pass rotasi 270° & 90°
     if (combined.length < 5) {
       const rot270Canvas = createRotatedCanvasForOcr(ocrPrep.canvas, 270);
       const vert270Words = await recognizeCanvasWords(
@@ -1512,7 +1581,12 @@ function applySelectionRange(startIdx, endIdx) {
 async function applyDetectedPhotoText(rawImageUrl) {
   const token = ++ocrRunToken;
   clearPhotoLensState();
-  setPhotoLensStatus("Membaca teks, angka & barcode...", false);
+  setPhotoLensStatus(
+    getNativeLensPlugin()
+      ? "Membaca teks dengan Google ML Kit..."
+      : "Membaca teks, angka & barcode...",
+    false
+  );
 
   if (capturedPhotoPreview && rawImageUrl) {
     capturedPhotoPreview.src = rawImageUrl;
@@ -1529,11 +1603,22 @@ async function applyDetectedPhotoText(rawImageUrl) {
     let barcodeItems = await detectConfirmedBarcodesFromImage(img, false);
     if (token !== ocrRunToken) return;
 
-    const ocrPrep = buildOcrCanvasFromImage(img, false, barcodeItems);
-    const tesseractWords = await detectWordBoxesWithTesseract(ocrPrep, img, barcodeItems);
+    // Prioritas 1 (APK): Google ML Kit Text Recognition v2 (super cepat & tajam)
+    let detectedWords = await detectWordBoxesWithNativeMlKit(
+      rawImageUrl,
+      ocrNaturalWidth,
+      ocrNaturalHeight
+    );
     if (token !== ocrRunToken) return;
 
-    if (barcodeItems.length === 0 && tesseractWords.length <= 3) {
+    // Prioritas 2 (Web Vercel / cadangan): Tesseract.js
+    if (!Array.isArray(detectedWords) || detectedWords.length === 0) {
+      const ocrPrep = buildOcrCanvasFromImage(img, false, barcodeItems);
+      detectedWords = await detectWordBoxesWithTesseract(ocrPrep, img, barcodeItems);
+      if (token !== ocrRunToken) return;
+    }
+
+    if (barcodeItems.length === 0 && detectedWords.length <= 3) {
       const fallbackBarcodes = await detectConfirmedBarcodesFromImage(img, true);
       if (token !== ocrRunToken) return;
       if (fallbackBarcodes.length > 0) {
@@ -1541,7 +1626,7 @@ async function applyDetectedPhotoText(rawImageUrl) {
       }
     }
 
-    const cleanWords = tesseractWords.filter(
+    const cleanWords = detectedWords.filter(
       (wordItem) => !isBoxOverlappingBarcode(wordItem.bbox, barcodeItems)
     );
 
@@ -1944,7 +2029,6 @@ function selectWordOrGroupAtUnitIndex(unitIdx) {
     return;
   }
 
-  // Pilih seluruh karakter dalam kata yang sama saat pertama kali diketuk agar langsung siap disalin/dibuat QR
   const sameWordIndices = [];
   for (let i = 0; i < ocrSelectionUnits.length; i += 1) {
     const u = ocrSelectionUnits[i];
@@ -2255,6 +2339,30 @@ async function triggerPhotoCapture() {
   if (activeAppFeature === "scan-to-excel" && !isExcelTextPhotoMode) {
     enterExcelTextPhotoMode();
     return;
+  }
+
+  // Jalur APK Native: buka Google ML Kit Document Scanner (ala CamScanner)
+  const nativeLens = getNativeLensPlugin();
+  if (nativeLens && typeof nativeLens.scanDocument === "function") {
+    pauseCameraForSingleScan();
+    try {
+      const docRes = await nativeLens.scanDocument();
+      if (docRes && docRes.dataUrl) {
+        clearPhotoLensState();
+        openPhotoLensPanel();
+        applyDetectedPhotoText(docRes.dataUrl);
+        return;
+      }
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err || "").toUpperCase();
+      if (msg.includes("CANCELLED") || msg.includes("NO_PAGES")) {
+        if (!isScanLocked && activeAppFeature !== "menu") {
+          resumeCameraForNextScan();
+        }
+        return;
+      }
+      // Jika Document Scanner tidak tersedia di perangkat, otomatis lanjut ke kamera web
+    }
   }
 
   clearPhotoLensState();
