@@ -31,6 +31,117 @@ jobs:
           npm install
           npx cap add android
 
+      - name: Pasang Logo Aplikasi dari logo.png
+        run: |
+          if [ ! -f "logo.png" ]; then
+            echo "ERROR: File logo.png tidak ditemukan di root repository!"
+            exit 1
+          fi
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq python3-pil
+          fi
+          python3 << 'PY_EOF'
+          import os
+          import re
+          from PIL import Image, ImageDraw
+
+          res_dir = "android/app/src/main/res"
+          src = Image.open("logo.png").convert("RGBA")
+
+          # Pastikan kanvas dasar berbentuk persegi dengan latar putih agar rasio logo tidak terdistorsi
+          max_side = max(src.width, src.height)
+          square_bg = Image.new("RGBA", (max_side, max_side), (255, 255, 255, 255))
+          offset_x = (max_side - src.width) // 2
+          offset_y = (max_side - src.height) // 2
+          square_bg.paste(src, (offset_x, offset_y), src)
+
+          resample = getattr(Image, "Resampling", Image).LANCZOS
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          for folder, (legacy_size, fg_size) in densities.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+
+              # 1. Ikon standar (ic_launcher.png)
+              legacy_img = square_bg.resize((legacy_size, legacy_size), resample)
+              legacy_img.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+
+              # 2. Ikon bulat (ic_launcher_round.png) dengan area aman di dalam lingkaran
+              round_base = Image.new("RGBA", (legacy_size, legacy_size), (255, 255, 255, 255))
+              round_inner_size = int(round(legacy_size * 0.80))
+              round_inner = square_bg.resize((round_inner_size, round_inner_size), resample)
+              round_pad = (legacy_size - round_inner_size) // 2
+              round_base.paste(round_inner, (round_pad, round_pad), round_inner)
+
+              round_img = Image.new("RGBA", (legacy_size, legacy_size), (0, 0, 0, 0))
+              mask = Image.new("L", (legacy_size, legacy_size), 0)
+              draw = ImageDraw.Draw(mask)
+              draw.ellipse((0, 0, legacy_size - 1, legacy_size - 1), fill=255)
+              round_img.paste(round_base, (0, 0), mask)
+              round_img.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+
+              # 3. Ikon adaptif foreground (ic_launcher_foreground.png)
+              # Ditempatkan di area aman 68% agar sudut logo tidak terpotong launcher Android 8+
+              fg_canvas = Image.new("RGBA", (fg_size, fg_size), (255, 255, 255, 0))
+              inner_size = int(round(fg_size * 0.68))
+              inner_logo = square_bg.resize((inner_size, inner_size), resample)
+              pad = (fg_size - inner_size) // 2
+              fg_canvas.paste(inner_logo, (pad, pad), inner_logo)
+              fg_canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
+
+          # 4. Atur warna latar belakang ikon adaptif menjadi putih (#FFFFFF) tanpa duplikasi resource
+          values_dir = os.path.join(res_dir, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          colors_xml_path = os.path.join(values_dir, "colors.xml")
+          bg_xml_path = os.path.join(values_dir, "ic_launcher_background.xml")
+
+          if os.path.exists(colors_xml_path):
+              with open(colors_xml_path, "r", encoding="utf-8") as cf:
+                  colors_content = cf.read()
+          else:
+              colors_content = ""
+
+          if 'name="ic_launcher_background"' in colors_content:
+              updated_colors = re.sub(
+                  r'<color\s+name="ic_launcher_background">[^<]*</color>',
+                  '<color name="ic_launcher_background">#FFFFFF</color>',
+                  colors_content,
+              )
+              with open(colors_xml_path, "w", encoding="utf-8") as cf:
+                  cf.write(updated_colors)
+          else:
+              with open(bg_xml_path, "w", encoding="utf-8") as f:
+                  f.write('<?xml version="1.0" encoding="utf-8"?>\n')
+                  f.write('<resources>\n')
+                  f.write('    <color name="ic_launcher_background">#FFFFFF</color>\n')
+                  f.write('</resources>\n')
+
+          # 5. Pastikan definisi Adaptive Icon (Android 8+) menunjuk ke resource baru
+          anydpi_dir = os.path.join(res_dir, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background" />\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+              '</adaptive-icon>\n'
+          )
+          with open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml)
+          with open(os.path.join(anydpi_dir, "ic_launcher_round.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml)
+
+          print("Ikon launcher Android berhasil dibuat dari logo.png")
+          PY_EOF
+
       - name: Pasang Plugin Native ML Kit (CamScanner, Lens OCR & Barcode Auto-Zoom)
         run: |
           mkdir -p android/app/src/main/java/com/handyarief/scanlens
