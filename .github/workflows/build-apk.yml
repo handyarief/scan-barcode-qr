@@ -21,10 +21,17 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Kumpulkan file web ke folder www
+      - name: Kumpulkan file web & library lokal ke folder www
         run: |
-          mkdir -p www
+          mkdir -p www/vendor
           cp index.html *.js *.css logo.png manifest.json www/ 2>/dev/null || true
+          curl -fsSL --retry 3 --retry-delay 2 "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" -o www/vendor/html5-qrcode.min.js \
+            || curl -fsSL --retry 3 --retry-delay 2 "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" -o www/vendor/html5-qrcode.min.js
+          curl -fsSL --retry 3 --retry-delay 2 "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" -o www/vendor/qrcode.min.js \
+            || curl -fsSL --retry 3 --retry-delay 2 "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" -o www/vendor/qrcode.min.js
+          curl -fsSL --retry 3 --retry-delay 2 "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" -o www/vendor/tesseract.min.js \
+            || curl -fsSL --retry 3 --retry-delay 2 "https://unpkg.com/tesseract.js@5/dist/tesseract.min.js" -o www/vendor/tesseract.min.js
+          ls -lh www/vendor/
 
       - name: Instal Capacitor & Plugin Google ML Kit
         run: |
@@ -49,7 +56,7 @@ jobs:
           res_dir = "android/app/src/main/res"
           src = Image.open("logo.png").convert("RGBA")
 
-          # Pastikan kanvas dasar berbentuk persegi dengan latar putih agar rasio logo tidak terdistorsi
+          # Kanvas dasar persegi berlatar putih agar rasio logo terjaga
           max_side = max(src.width, src.height)
           square_bg = Image.new("RGBA", (max_side, max_side), (255, 255, 255, 255))
           offset_x = (max_side - src.width) // 2
@@ -70,13 +77,18 @@ jobs:
               out_dir = os.path.join(res_dir, folder)
               os.makedirs(out_dir, exist_ok=True)
 
+              # Hapus file ikon lama (.png/.webp) agar tidak bentrok resource saat kompilasi Gradle
+              for existing in os.listdir(out_dir):
+                  if existing.startswith("ic_launcher") and (existing.endswith(".png") or existing.endswith(".webp")):
+                      os.remove(os.path.join(out_dir, existing))
+
               # 1. Ikon standar (ic_launcher.png)
               legacy_img = square_bg.resize((legacy_size, legacy_size), resample)
               legacy_img.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
 
-              # 2. Ikon bulat (ic_launcher_round.png) dengan area aman di dalam lingkaran
+              # 2. Ikon bulat (ic_launcher_round.png) dengan margin aman agar sudut merah tidak terpotong
               round_base = Image.new("RGBA", (legacy_size, legacy_size), (255, 255, 255, 255))
-              round_inner_size = int(round(legacy_size * 0.80))
+              round_inner_size = int(round(legacy_size * 0.86))
               round_inner = square_bg.resize((round_inner_size, round_inner_size), resample)
               round_pad = (legacy_size - round_inner_size) // 2
               round_base.paste(round_inner, (round_pad, round_pad), round_inner)
@@ -89,9 +101,9 @@ jobs:
               round_img.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
 
               # 3. Ikon adaptif foreground (ic_launcher_foreground.png)
-              # Ditempatkan di area aman 68% agar sudut logo tidak terpotong launcher Android 8+
+              # Proporsi 78% membuat bingkai merah barcode berada di zona aman 66dp Android 8+
               fg_canvas = Image.new("RGBA", (fg_size, fg_size), (255, 255, 255, 0))
-              inner_size = int(round(fg_size * 0.68))
+              inner_size = int(round(fg_size * 0.78))
               inner_logo = square_bg.resize((inner_size, inner_size), resample)
               pad = (fg_size - inner_size) // 2
               fg_canvas.paste(inner_logo, (pad, pad), inner_logo)
@@ -117,6 +129,8 @@ jobs:
               )
               with open(colors_xml_path, "w", encoding="utf-8") as cf:
                   cf.write(updated_colors)
+              if os.path.exists(bg_xml_path):
+                  os.remove(bg_xml_path)
           else:
               with open(bg_xml_path, "w", encoding="utf-8") as f:
                   f.write('<?xml version="1.0" encoding="utf-8"?>\n')
