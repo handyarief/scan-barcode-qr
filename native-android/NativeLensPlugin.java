@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.media.ExifInterface;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -204,6 +205,29 @@ public class NativeLensPlugin extends Plugin {
         }
         byte[] decoded = Base64.decode(b64, Base64.DEFAULT);
         return BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+    }
+
+    private String sanitizeFileName(String rawName, String fallbackPrefix, String fallbackExt) {
+        String candidate = rawName != null ? rawName.trim() : "";
+        candidate = candidate.replaceAll("[^A-Za-z0-9._-]", "_").replaceAll("_+", "_");
+        while (candidate.startsWith(".")) {
+            candidate = candidate.substring(1);
+        }
+        if (candidate.isEmpty()) {
+            String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+            return fallbackPrefix + "_" + stamp + fallbackExt;
+        }
+        if (candidate.length() > 120) {
+            int dotIdx = candidate.lastIndexOf('.');
+            if (dotIdx > 0 && dotIdx < candidate.length() - 1) {
+                String ext = candidate.substring(dotIdx);
+                String base = candidate.substring(0, Math.min(dotIdx, 120 - ext.length()));
+                candidate = base + ext;
+            } else {
+                candidate = candidate.substring(0, 120);
+            }
+        }
+        return candidate;
     }
 
     private String mapBarcodeFormatName(int format) {
@@ -609,6 +633,132 @@ public class NativeLensPlugin extends Plugin {
                 call.resolve(ret);
             } catch (Exception e) {
                 call.reject("EXPORT_ERROR: " + e.getMessage());
+            }
+        });
+    }
+
+    // 6. Simpan File Umum Native (.xlsx ke Downloads/ScanLens, .png/.jpg ke Pictures/ScanLens)
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        final String rawBase64 = call.getString("base64", "");
+        final String rawFileName = call.getString("fileName", "");
+        final String requestedMime = call.getString("mimeType", "application/octet-stream");
+        final String requestedCategory = call.getString("category", "downloads");
+
+        if (rawBase64 == null || rawBase64.trim().isEmpty()) {
+            call.reject("EMPTY_BASE64");
+            return;
+        }
+
+        executor.execute(() -> {
+            try {
+                String b64 = rawBase64.trim();
+                int commaIdx = b64.indexOf(',');
+                if (commaIdx >= 0) {
+                    b64 = b64.substring(commaIdx + 1);
+                }
+
+                byte[] payload = Base64.decode(b64, Base64.DEFAULT);
+                if (payload == null || payload.length == 0) {
+                    call.reject("EMPTY_PAYLOAD");
+                    return;
+                }
+
+                String resolvedMime = (requestedMime != null && !requestedMime.trim().isEmpty())
+                    ? requestedMime.trim()
+                    : "application/octet-stream";
+                String catLower = requestedCategory != null ? requestedCategory.trim().toLowerCase(Locale.US) : "downloads";
+                boolean isImage = "pictures".equals(catLower)
+                    || "images".equals(catLower)
+                    || resolvedMime.toLowerCase(Locale.US).startsWith("image/");
+
+                String fallbackExt = isImage ? ".png" : ".xlsx";
+                String safeFileName = sanitizeFileName(rawFileName, isImage ? "QR_Code" : "Hasil_Scan", fallbackExt);
+                String savedLocation;
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContext().getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeFileName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, resolvedMime);
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+                    Uri targetCollection;
+                    if (isImage) {
+                        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ScanLens");
+                        targetCollection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                        savedLocation = "Pictures/ScanLens/" + safeFileName;
+                    } else {
+                        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ScanLens");
+                        targetCollection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                        savedLocation = "Downloads/ScanLens/" + safeFileName;
+                    }
+
+                    Uri contentUri = resolver.insert(targetCollection, values);
+                    if (contentUri == null) {
+                        call.reject("MEDIASTORE_INSERT_FAILED");
+                        return;
+                    }
+
+                    try (OutputStream os = resolver.openOutputStream(contentUri)) {
+                        if (os == null) {
+                            resolver.delete(contentUri, null, null);
+                            call.reject("OPEN_OUTPUT_STREAM_FAILED");
+                            return;
+                        }
+                        os.write(payload);
+                        os.flush();
+                    } catch (Exception writeErr) {
+                        try {
+                            resolver.delete(contentUri, null, null);
+                        } catch (Exception ignored) {}
+                        throw writeErr;
+                    }
+
+                    ContentValues publishValues = new ContentValues();
+                    publishValues.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    resolver.update(contentUri, publishValues, null, null);
+                } else {
+                    File baseDir = getContext().getExternalFilesDir(
+                        isImage ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS
+                    );
+                    if (baseDir == null) {
+                        baseDir = getContext().getFilesDir();
+                    }
+                    File targetDir = new File(baseDir, "ScanLens");
+                    if (!targetDir.exists()) {
+                        targetDir.mkdirs();
+                    }
+                    File outFile = new File(targetDir, safeFileName);
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(payload);
+                        fos.flush();
+                    }
+                    if (!outFile.exists() || outFile.length() == 0) {
+                        call.reject("FILE_WRITE_FAILED");
+                        return;
+                    }
+                    savedLocation = outFile.getAbsolutePath();
+                    if (isImage) {
+                        try {
+                            MediaScannerConnection.scanFile(
+                                getContext(),
+                                new String[] { outFile.getAbsolutePath() },
+                                new String[] { resolvedMime },
+                                null
+                            );
+                        } catch (Exception ignored) {}
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("saved", true);
+                ret.put("fileName", safeFileName);
+                ret.put("location", savedLocation);
+                ret.put("bytes", payload.length);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("SAVE_FILE_ERROR: " + e.getMessage());
             }
         });
     }
