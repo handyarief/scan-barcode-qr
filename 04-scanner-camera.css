@@ -27,6 +27,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
+  contain: layout style;
 }
 
 /* Catatan: z-index dibiarkan auto agar #photo-lens-overlay (z-index: 25)
@@ -98,15 +99,12 @@
   margin-top: -36px;
   border-radius: 50%;
   border: 1.8px solid rgba(255, 255, 255, 0.94);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.25),
-    0 0 18px rgba(255, 255, 255, 0.24),
-    inset 0 0 10px rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
   z-index: 7;
   pointer-events: none;
   opacity: 0;
-  transform: scale(1.26);
-  transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  transform: scale3d(1.24, 1.24, 1);
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease;
 }
 
 .camera-focus-ring::after {
@@ -124,14 +122,12 @@
 
 .camera-focus-ring.active {
   opacity: 1;
-  transform: scale(1);
+  transform: scale3d(1, 1, 1);
 }
 
 .camera-focus-ring.locked {
   border-color: #34d399;
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.2),
-    0 0 22px rgba(52, 211, 153, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
 }
 
 .camera-focus-ring.locked::after {
@@ -167,25 +163,23 @@
   margin: 0 auto;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(8, 13, 25, 0.54);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  background: rgba(8, 13, 25, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
 }
 
 .mode-tab {
   position: relative;
   flex: 1;
   background: transparent;
-  color: rgba(226, 232, 240, 0.85);
+  color: rgba(226, 232, 240, 0.88);
   padding: 7px 10px;
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.01em;
   border-radius: 999px;
   touch-action: manipulation;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
 .mode-tab:hover:not(:disabled) {
@@ -201,7 +195,7 @@
   color: #0b1220;
   background: #ffffff;
   font-weight: 700;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
 .mode-tab.active::after {
@@ -221,12 +215,12 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate3d(-50%, -50%, 0);
   pointer-events: none;
   z-index: 3;
   background: transparent;
   overflow: visible;
-  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), height 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease, box-shadow 0.24s ease;
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), height 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.2s ease;
 }
 
 .guide-corner {
@@ -237,8 +231,7 @@
   border-style: solid;
   border-width: 0;
   opacity: 0;
-  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.65));
-  transition: opacity 0.22s ease;
+  transition: opacity 0.18s ease;
 }
 
 .corner-tl {
@@ -307,43 +300,65 @@
   opacity: 1;
 }
 
-/* Garis Laser Scan Optik Halus untuk Mode Square & Bar */
+/* Garis Laser Scan Optik Halus — Murni GPU Transform (0 Layout Reflow) */
 .scan-laser {
   display: none;
   position: absolute;
   left: 10px;
   right: 10px;
-  top: 12%;
+  top: 0;
   height: 2px;
   border-radius: 999px;
   background: linear-gradient(
     90deg,
     rgba(56, 189, 248, 0) 0%,
-    rgba(56, 189, 248, 0.92) 50%,
+    rgba(56, 189, 248, 0.94) 50%,
     rgba(56, 189, 248, 0) 100%
   );
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.78);
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
-.scanner-viewport.mode-square .scan-laser,
+.scanner-viewport.mode-square .scan-laser {
+  display: block;
+  top: 24px;
+  animation: scanLaserSweepSquare 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
 .scanner-viewport.mode-bar .scan-laser {
   display: block;
-  animation: scanLaserSweep 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  top: 10px;
+  animation: scanLaserSweepBar 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
-@keyframes scanLaserSweep {
+@keyframes scanLaserSweepSquare {
   0% {
-    top: 10%;
-    opacity: 0.35;
+    transform: translate3d(0, 0, 0);
+    opacity: 0.4;
   }
   50% {
-    top: 88%;
+    transform: translate3d(0, 194px, 0);
     opacity: 1;
   }
   100% {
-    top: 10%;
-    opacity: 0.35;
+    transform: translate3d(0, 0, 0);
+    opacity: 0.4;
+  }
+}
+
+@keyframes scanLaserSweepBar {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translate3d(0, 81px, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.4;
   }
 }
 
@@ -351,33 +366,31 @@
   display: none;
 }
 
-/* Toast Cepat Saat Scan Masuk ke Excel */
+/* Toast Cepat Saat Scan Masuk ke Excel (Tanpa GPU Blur) */
 .excel-scan-toast {
   position: absolute;
   top: calc(118px + var(--safe-top));
   left: 50%;
-  transform: translateX(-50%) translateY(-10px);
+  transform: translate3d(-50%, -10px, 0);
   z-index: 11;
-  background: rgba(16, 185, 129, 0.92);
+  background: rgba(16, 185, 129, 0.96);
   color: #ffffff;
   font-size: 0.79rem;
   font-weight: 600;
   padding: 9px 16px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
   max-width: calc(100% - 32px);
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .excel-scan-toast.visible {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translate3d(-50%, 0, 0);
 }
