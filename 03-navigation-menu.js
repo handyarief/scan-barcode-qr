@@ -30,6 +30,7 @@ function initPhotoLensBodyObserver() {
 function syncScannerFullscreenUiState(routeName) {
   if (!document.body) return;
   const route = String(routeName || currentRoute || "menu");
+  const isMenuRoute = route === "menu";
   const isScannerRoute =
     route === "1d-to-qr" ||
     route.startsWith("1d-to-qr:") ||
@@ -38,6 +39,7 @@ function syncScannerFullscreenUiState(routeName) {
     route === "scan-to-excel-scan" ||
     route.startsWith("scan-to-excel-scan:");
 
+  document.body.classList.toggle("home-menu-active", isMenuRoute);
   document.body.classList.toggle("scanner-fullscreen-active", isScannerRoute);
   document.body.classList.toggle(
     "excel-text-photo-active",
@@ -314,7 +316,7 @@ function openFeatureMenu(feature) {
 
   if (feature === "1d-to-qr") {
     if (appHeaderTitle) appHeaderTitle.textContent = "1D to QR";
-    if (appHeaderSubtitle) appHeaderSubtitle.textContent = "Semua Barcode 1D/2D atau scanner fisik";
+    if (appHeaderSubtitle) appHeaderSubtitle.textContent = "";
     if (scanTopOverlay) scanTopOverlay.style.display = "";
     if (scanGuide) scanGuide.style.display = "";
     if (zoomToggleBtn) zoomToggleBtn.style.display = "inline-flex";
