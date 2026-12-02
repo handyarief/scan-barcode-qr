@@ -1,11 +1,117 @@
-/* Panel Notes Hasil Scan (Menu 1D to QR) */
-.qr-notes-panel {
-  background: #ffffff;
-  border-top: 1px solid var(--border);
-  padding: 12px;
+/* =====================================================================
+   COLLAPSIBLE NATIVE BOTTOM DRAWER (NOTES 1D TO QR & SESI SCAN TO EXCEL)
+   Menempel rapi di tepi bawah kamera full-screen, tidak memotong layar
+   ===================================================================== */
+.scanner-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 16;
+  background: rgba(11, 18, 32, 0.9);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.44);
+  padding-top: 0;
+  padding-bottom: calc(10px + var(--safe-bottom));
+  padding-left: calc(14px + var(--safe-left));
+  padding-right: calc(14px + var(--safe-right));
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  transition: background 0.2s ease, box-shadow 0.24s ease;
+}
+
+.scanner-drawer.expanded {
+  background: rgba(11, 18, 32, 0.96);
+  box-shadow: 0 -18px 46px rgba(0, 0, 0, 0.62);
+}
+
+/* Sembunyikan drawer saat overlay Photo Lens atau sub-mode foto teks aktif */
+body.photo-lens-active .scanner-drawer,
+body.excel-text-photo-active .excel-session-panel {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(100%);
+}
+
+.drawer-grabber-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+  flex-shrink: 0;
+}
+
+.drawer-grabber-pill {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  transition: background 0.18s ease, width 0.18s ease;
+}
+
+.scanner-drawer.expanded .drawer-grabber-pill {
+  width: 48px;
+  background: rgba(147, 197, 253, 0.6);
+}
+
+.drawer-toggle-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition: background 0.16s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drawer-toggle-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.drawer-toggle-btn svg {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scanner-drawer.expanded .drawer-toggle-btn svg {
+  transform: rotate(180deg);
+}
+
+.drawer-collapsible-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding-top: 0;
+  pointer-events: none;
+  transition: max-height 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, padding-top 0.22s ease;
+}
+
+.scanner-drawer.expanded .drawer-collapsible-body {
+  max-height: 44vh;
+  opacity: 1;
+  padding-top: 10px;
+  pointer-events: auto;
+}
+
+/* =====================================================================
+   PANEL NOTES HASIL SCAN (MENU 1D TO QR)
+   ===================================================================== */
+.qr-notes-panel {
   flex-shrink: 0;
 }
 
@@ -13,93 +119,99 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
 }
 
 .qr-notes-title-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .qr-notes-title {
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  color: var(--text);
+  letter-spacing: -0.01em;
+  color: #f8fafc;
+  white-space: nowrap;
 }
 
 .qr-notes-badge {
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: rgba(59, 130, 246, 0.22);
+  border: 1px solid rgba(147, 197, 253, 0.3);
+  color: #bfdbfe;
+  white-space: nowrap;
 }
 
 .qr-notes-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
 }
 
 .qr-notes-btn {
-  padding: 6px 9px;
+  padding: 8px 10px;
   font-size: 0.74rem;
   font-weight: 600;
-  border-radius: 8px;
+  border-radius: 10px;
   white-space: nowrap;
   touch-action: manipulation;
 }
 
 .qr-notes-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: scale(0.95);
 }
 
 .qr-notes-btn.primary {
-  background: #0f62fe;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   color: #ffffff;
 }
 
 .qr-notes-btn.primary:hover:not(:disabled) {
-  background: #0353e9;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
 }
 
 .qr-notes-btn.secondary-blue {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: rgba(59, 130, 246, 0.16);
+  color: #bfdbfe;
+  border: 1px solid rgba(96, 165, 250, 0.35);
 }
 
 .qr-notes-btn.secondary-blue:hover:not(:disabled) {
-  background: #dbeafe;
+  background: rgba(59, 130, 246, 0.26);
 }
 
 .qr-notes-btn.danger {
-  background: #fee2e2;
-  color: #dc2626;
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.32);
 }
 
 .qr-notes-btn.danger:hover:not(:disabled) {
-  background: #fecaca;
+  background: rgba(239, 68, 68, 0.28);
 }
 
 .qr-notes-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
 .qr-notes-feedback {
   display: none;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  color: #15803d;
-  background: #dcfce7;
-  padding: 5px 10px;
-  border-radius: 8px;
+  color: #86efac;
+  background: rgba(22, 163, 74, 0.22);
+  border: 1px solid rgba(74, 222, 128, 0.3);
+  padding: 6px 10px;
+  border-radius: 10px;
 }
 
 .qr-notes-feedback.visible {
@@ -107,36 +219,38 @@
 }
 
 .qr-notes-feedback.warn {
-  color: #b45309;
-  background: #fef3c7;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.35);
 }
 
 .qr-notes-list {
-  max-height: 170px;
+  max-height: 220px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.62);
   display: flex;
   flex-direction: column;
 }
 
 .qr-notes-empty {
   text-align: center;
-  color: var(--muted);
+  color: #94a3b8;
   font-size: 0.78rem;
-  padding: 16px 12px;
+  padding: 20px 14px;
+  line-height: 1.45;
 }
 
 .qr-note-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  background: #ffffff;
-  border-bottom: 1px solid #f1f5f9;
+  padding: 9px 11px;
+  background: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   transition: background 0.14s ease;
 }
 
@@ -145,13 +259,13 @@
 }
 
 .qr-note-item.checked {
-  background: #eff6ff;
+  background: rgba(59, 130, 246, 0.18);
 }
 
 .qr-note-checkbox {
   width: 18px;
   height: 18px;
-  accent-color: #0f62fe;
+  accent-color: #3b82f6;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -163,49 +277,46 @@
   align-items: baseline;
   gap: 6px;
   cursor: pointer;
-  font-size: 0.84rem;
-  color: var(--text);
+  font-size: 0.83rem;
+  color: #f8fafc;
 }
 
 .qr-note-num {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  color: #64748b;
+  color: #94a3b8;
   flex-shrink: 0;
 }
 
 .qr-note-text {
   font-weight: 600;
+  color: #f8fafc;
   word-break: break-all;
 }
 
 .qr-note-del-btn {
   background: transparent;
   color: #94a3b8;
-  padding: 2px 6px;
+  padding: 3px 7px;
   font-size: 0.78rem;
-  border-radius: 6px;
+  border-radius: 7px;
   flex-shrink: 0;
   touch-action: manipulation;
 }
 
 .qr-note-del-btn:hover:not(:disabled) {
-  background: #fee2e2;
-  color: #dc2626;
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
 }
 
 .qr-note-del-btn:active:not(:disabled) {
   transform: scale(0.9);
 }
 
-/* Panel Sesi Scan to Excel */
+/* =====================================================================
+   PANEL SESI SCAN TO EXCEL (COLLAPSIBLE BOTTOM DRAWER)
+   ===================================================================== */
 .excel-session-panel {
-  background: #ffffff;
-  border-top: 1px solid var(--border);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -214,6 +325,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 36px;
 }
 
 .excel-panel-title-wrap {
@@ -221,25 +333,36 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
+  flex: 1;
+  cursor: pointer;
 }
 
 .excel-panel-title {
   font-size: 0.88rem;
   font-weight: 700;
-  color: var(--text);
+  letter-spacing: -0.01em;
+  color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .excel-count-badge {
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: #dcfce7;
-  color: #15803d;
+  background: rgba(22, 163, 74, 0.24);
+  border: 1px solid rgba(74, 222, 128, 0.34);
+  color: #86efac;
   flex-shrink: 0;
+}
+
+/* Badge warna terang khusus saat di luar kamera (halaman Excel Hub) */
+.excel-running-header .excel-count-badge {
+  background: #dcfce7;
+  border-color: #bbf7d0;
+  color: #15803d;
 }
 
 .excel-panel-actions {
@@ -250,16 +373,18 @@
 }
 
 .excel-finish-btn {
-  background: #2563eb;
-  color: #ffffff;
-  padding: 7px 10px;
-  font-size: 0.78rem;
-  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.24);
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  color: #dbeafe;
+  padding: 6px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border-radius: 9px;
   touch-action: manipulation;
 }
 
 .excel-finish-btn:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: rgba(59, 130, 246, 0.38);
 }
 
 .excel-finish-btn:active:not(:disabled) {
@@ -267,16 +392,17 @@
 }
 
 .excel-export-btn {
-  background: #16a34a;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
   color: #ffffff;
-  padding: 7px 12px;
-  font-size: 0.78rem;
-  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border-radius: 9px;
   touch-action: manipulation;
 }
 
 .excel-export-btn:hover:not(:disabled) {
-  background: #15803d;
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
 }
 
 .excel-export-btn:active:not(:disabled) {
@@ -284,11 +410,11 @@
 }
 
 .excel-export-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
-/* Bar Indikator Kolom Target Aktif */
+/* Bar Indikator Kolom Target Aktif (Selalu Terlihat di Peek Drawer Excel) */
 .excel-target-col-bar {
   display: flex;
   align-items: center;
@@ -296,20 +422,30 @@
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
+  padding-top: 8px;
   padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.excel-target-col-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .excel-col-pill {
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.09);
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.excel-col-pill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .excel-col-pill:active {
@@ -317,43 +453,45 @@
 }
 
 .excel-col-pill.active {
-  background: #16a34a;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
   color: #ffffff;
-  border-color: #16a34a;
+  border-color: rgba(134, 239, 172, 0.55);
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.35);
 }
 
 .excel-table-wrap {
-  max-height: 165px;
+  max-height: 220px;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.66);
 }
 
 .excel-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   text-align: left;
 }
 
 .excel-table th {
   position: sticky;
   top: 0;
-  background: #f8fafc;
-  color: #475569;
+  z-index: 2;
+  background: rgba(30, 41, 59, 0.96);
+  color: #cbd5e1;
   font-weight: 700;
-  padding: 7px 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 8px 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   white-space: nowrap;
 }
 
 .excel-table td {
-  padding: 7px 8px;
-  border-bottom: 1px solid #f1f5f9;
-  color: var(--text);
+  padding: 8px 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
   word-break: break-all;
 }
 
@@ -363,39 +501,44 @@
 
 .excel-empty-row td {
   text-align: center;
-  color: var(--muted);
-  padding: 16px 10px;
-  font-size: 0.78rem;
+  color: #94a3b8;
+  padding: 20px 12px;
+  font-size: 0.77rem;
 }
 
 .excel-del-row-btn {
-  background: #fee2e2;
-  color: #dc2626;
-  padding: 3px 8px;
-  font-size: 0.72rem;
-  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  color: #fca5a5;
+  padding: 4px 8px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  border-radius: 7px;
   touch-action: manipulation;
 }
 
 .excel-del-row-btn:hover:not(:disabled) {
-  background: #fecaca;
+  background: rgba(239, 68, 68, 0.32);
 }
 
 .excel-del-row-btn:active:not(:disabled) {
   transform: scale(0.92);
 }
 
+/* =====================================================================
+   GAYA TOMBOL GLOBAL
+   ===================================================================== */
 button {
   background: var(--primary);
-  color: #fff;
+  color: #ffffff;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 10px 14px;
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background 0.15s, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
 }
 
 button:hover:not(:disabled) {

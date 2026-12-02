@@ -1,23 +1,42 @@
-/* Bar Bawah: Ikon Kontrol Kamera (Native Floating Glass Bar) */
+/* =====================================================================
+   HUD KONTROL KAMERA BAWAH (FLOATING DARK-GLASS BAR ALA CAMSCANNER / LENS)
+   ===================================================================== */
 .scan-bottom-controls {
   position: absolute;
-  bottom: 20px;
+  bottom: calc(26px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 28px);
-  max-width: 396px;
-  z-index: 5;
+  width: calc(100% - 32px);
+  max-width: 344px;
+  z-index: 8;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  padding: 8px 12px;
+  justify-content: space-evenly;
+  gap: 10px;
+  padding: 9px 14px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.48);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  background: rgba(8, 13, 25, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
   pointer-events: auto;
+  transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+/* Angkat posisi HUD kamera secara proporsional di atas peek drawer */
+.scanner-card.notes-mode .scan-bottom-controls {
+  bottom: calc(82px + var(--safe-bottom));
+}
+
+.scanner-card.excel-mode .scan-bottom-controls {
+  bottom: calc(122px + var(--safe-bottom));
+}
+
+body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
+  bottom: calc(26px + var(--safe-bottom));
 }
 
 .icon-circle-btn {
@@ -26,18 +45,20 @@
   height: 44px;
   padding: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   touch-action: manipulation;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
-  transition: background 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .icon-circle-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .icon-circle-btn:active:not(:disabled) {
@@ -45,41 +66,49 @@
 }
 
 .icon-circle-btn.active {
-  background: var(--flash-active);
-  color: #161616;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  border-color: rgba(254, 243, 199, 0.7);
+  color: #0f172a;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.48);
 }
 
 #keyboard-toggle-btn.active,
 #zoom-toggle-btn.active {
-  background: var(--primary);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  border-color: rgba(191, 219, 254, 0.6);
   color: #ffffff;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.45);
 }
 
 .icon-circle-btn:disabled {
-  opacity: 0.42;
+  opacity: 0.36;
   cursor: not-allowed;
 }
 
-/* Tombol Foto Bulat */
+/* Tombol Shutter Kamera Native Bergaya Cincin Ganda */
 .photo-shutter-circle-btn {
+  position: relative;
   pointer-events: auto;
-  width: 48px;
-  height: 48px;
+  width: 54px;
+  height: 54px;
   padding: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: #ffffff;
+  color: #0b1220;
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 0 0 3px rgba(8, 13, 25, 0.55),
+    0 0 0 5px rgba(255, 255, 255, 0.38),
+    0 8px 20px rgba(0, 0, 0, 0.38);
   touch-action: manipulation;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
 }
 
 .photo-shutter-circle-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.32);
+  background: #f1f5f9;
 }
 
 .photo-shutter-circle-btn:active:not(:disabled) {
@@ -87,39 +116,83 @@
 }
 
 .photo-shutter-circle-btn.active {
-  background: var(--primary);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   color: #ffffff;
+  border-color: #dbeafe;
 }
 
+/* =====================================================================
+   POPOVER KACA GELAP MELAYANG: ZOOM SLIDER & INPUT MANUAL
+   ===================================================================== */
 .zoom-control {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(102px + var(--safe-bottom));
+  width: calc(100% - 32px);
+  max-width: 360px;
+  z-index: 12;
   display: none;
   align-items: center;
-  gap: 8px;
-  margin: 10px 12px 0;
-  padding: 8px 10px;
-  background: #f8fafc;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  font-size: 0.8rem;
-  color: var(--muted);
+  gap: 10px;
+  margin: 0;
+  padding: 10px 14px;
+  background: rgba(10, 16, 30, 0.84);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.scanner-card.notes-mode .zoom-control {
+  bottom: calc(158px + var(--safe-bottom));
+}
+
+.scanner-card.excel-mode .zoom-control {
+  bottom: calc(198px + var(--safe-bottom));
 }
 
 .zoom-control.open {
   display: flex;
 }
 
+.zoom-label {
+  color: rgba(226, 232, 240, 0.85);
+  font-size: 0.76rem;
+  flex-shrink: 0;
+}
+
+#zoom-value {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  font-weight: 700;
+}
+
 .zoom-control input[type="range"] {
   flex: 1;
-  accent-color: var(--primary);
+  accent-color: #3b82f6;
+  cursor: pointer;
 }
 
 .mini-pill-btn {
-  padding: 5px 10px;
-  font-size: 0.74rem;
-  border-radius: 99px;
-  background: #d0d7de;
-  color: #161616;
+  padding: 5px 11px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   touch-action: manipulation;
+}
+
+.mini-pill-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .mini-pill-btn:active {
@@ -127,7 +200,8 @@
 }
 
 .mini-pill-btn.active {
-  background: var(--primary);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  border-color: rgba(191, 219, 254, 0.5);
   color: #ffffff;
 }
 
@@ -136,9 +210,45 @@
 }
 
 .manual-input {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(102px + var(--safe-bottom));
+  width: calc(100% - 32px);
+  max-width: 380px;
+  z-index: 12;
   display: none;
+  align-items: center;
   gap: 8px;
-  margin: 10px 12px 12px;
+  margin: 0;
+  padding: 8px;
+  border-radius: 16px;
+  background: rgba(10, 16, 30, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+}
+
+.scanner-card.notes-mode .manual-input {
+  bottom: calc(158px + var(--safe-bottom));
+}
+
+.scanner-card.excel-mode .manual-input {
+  bottom: calc(198px + var(--safe-bottom));
+}
+
+/* Cegah tumpukan bila Zoom Slider dan Input Manual dibuka bersamaan */
+.zoom-control.open ~ .manual-input.open {
+  bottom: calc(164px + var(--safe-bottom));
+}
+
+.scanner-card.notes-mode .zoom-control.open ~ .manual-input.open {
+  bottom: calc(220px + var(--safe-bottom));
+}
+
+.scanner-card.excel-mode .zoom-control.open ~ .manual-input.open {
+  bottom: calc(260px + var(--safe-bottom));
 }
 
 .manual-input.open {
@@ -147,14 +257,44 @@
 
 .manual-input input {
   flex: 1;
+  min-width: 0;
   padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  font-size: 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 11px;
+  font-size: 0.9rem;
+  font-weight: 500;
   outline: none;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.manual-input input::placeholder {
+  color: rgba(203, 213, 225, 0.72);
 }
 
 .manual-input input:focus {
-  border-color: var(--primary);
+  border-color: #60a5fa;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+#manual-submit-btn {
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#manual-submit-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+}
+
+/* Sembunyikan kontrol overlay saat Photo Lens aktif penuh */
+body.photo-lens-active .zoom-control,
+body.photo-lens-active .manual-input {
+  opacity: 0;
+  pointer-events: none;
 }
