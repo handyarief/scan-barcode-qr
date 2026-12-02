@@ -1,15 +1,82 @@
 // 5. Navigasi Berbasis Tombol Back Fisik HP (Capacitor Native App + Fallback History API) & Native App Bar Sync
 let isNativeBackListenerBound = false;
 let isHandlingBackAction = false;
+let photoLensBodyObserver = null;
 
 function shouldUseBrowserHistory() {
   return !(typeof isCapacitorNativeApp === "function" && isCapacitorNativeApp());
 }
 
+function syncPhotoLensBodyClass() {
+  if (!document.body) return;
+  const isOpen = Boolean(photoLensOverlay && photoLensOverlay.classList.contains("open"));
+  document.body.classList.toggle("photo-lens-active", isOpen);
+}
+
+function initPhotoLensBodyObserver() {
+  if (photoLensBodyObserver || !photoLensOverlay || typeof window.MutationObserver !== "function") {
+    return;
+  }
+  photoLensBodyObserver = new window.MutationObserver(() => {
+    syncPhotoLensBodyClass();
+  });
+  photoLensBodyObserver.observe(photoLensOverlay, {
+    attributes: true,
+    attributeFilter: ["class"]
+  });
+  syncPhotoLensBodyClass();
+}
+
+function syncScannerFullscreenUiState(routeName) {
+  if (!document.body) return;
+  const route = String(routeName || currentRoute || "menu");
+  const isScannerRoute =
+    route === "1d-to-qr" ||
+    route.startsWith("1d-to-qr:") ||
+    route === "text-to-qr" ||
+    route.startsWith("text-to-qr:") ||
+    route === "scan-to-excel-scan" ||
+    route.startsWith("scan-to-excel-scan:");
+
+  document.body.classList.toggle("scanner-fullscreen-active", isScannerRoute);
+  document.body.classList.toggle(
+    "excel-text-photo-active",
+    Boolean(activeAppFeature === "scan-to-excel" && isExcelTextPhotoMode)
+  );
+  syncPhotoLensBodyClass();
+}
+
+function collapseAllScannerDrawers() {
+  const drawers = document.querySelectorAll(".scanner-drawer.expanded");
+  drawers.forEach((drawer) => {
+    drawer.classList.remove("expanded");
+    const toggleBtn = drawer.querySelector(".drawer-toggle-btn");
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+}
+
+function toggleScannerDrawer(panelId) {
+  const drawer = panelId ? document.getElementById(panelId) : null;
+  if (!drawer) return;
+  if (typeof triggerHapticFeedback === "function") {
+    triggerHapticFeedback("light");
+  }
+  const willExpand = !drawer.classList.contains("expanded");
+  drawer.classList.toggle("expanded", willExpand);
+  const toggleBtn = drawer.querySelector(".drawer-toggle-btn");
+  if (toggleBtn) {
+    toggleBtn.setAttribute("aria-expanded", willExpand ? "true" : "false");
+  }
+}
+
 function syncHeaderBackButton(routeName) {
-  if (!headerBackBtn) return;
-  const showBack = routeName !== "menu";
-  headerBackBtn.style.display = showBack ? "inline-flex" : "none";
+  if (headerBackBtn) {
+    const showBack = routeName !== "menu";
+    headerBackBtn.style.display = showBack ? "inline-flex" : "none";
+  }
+  syncScannerFullscreenUiState(routeName);
 }
 
 function pushAppHistoryState(routeName) {
@@ -35,6 +102,7 @@ if (shouldUseBrowserHistory()) {
     window.history.replaceState({ appRoute: "menu" }, "");
   } catch (err) {}
 }
+initPhotoLensBodyObserver();
 syncHeaderBackButton("menu");
 
 function handleAppBackAction(fromNativeBack = false) {
@@ -109,7 +177,10 @@ function initNativeAndroidBackButton() {
 }
 
 initNativeAndroidBackButton();
-document.addEventListener("DOMContentLoaded", initNativeAndroidBackButton);
+document.addEventListener("DOMContentLoaded", () => {
+  initNativeAndroidBackButton();
+  initPhotoLensBodyObserver();
+});
 
 window.addEventListener("popstate", () => {
   if (!shouldUseBrowserHistory()) return;
@@ -182,11 +253,13 @@ function hideAllMainSections() {
   }
   if (qrScanNotesPanel) qrScanNotesPanel.style.display = "none";
   if (excelSessionPanel) excelSessionPanel.style.display = "none";
+  collapseAllScannerDrawers();
 }
 
 function resetTransientScannerUI() {
   isExcelTextPhotoMode = false;
   excelPhotoHistoryDepth = 0;
+  collapseAllScannerDrawers();
   closeExcelPreviewModalOnly();
   closeFullscreenQrModal();
   closeScanSheetOnly();
@@ -194,6 +267,7 @@ function resetTransientScannerUI() {
   ocrRunToken += 1;
   clearPhotoLensState();
   if (photoLensOverlay) photoLensOverlay.classList.remove("open");
+  syncPhotoLensBodyClass();
   if (photoShutterBtn) photoShutterBtn.classList.remove("active");
   if (zoomBox) zoomBox.classList.remove("open");
   if (zoomToggleBtn) zoomToggleBtn.classList.remove("active");
@@ -292,6 +366,7 @@ function openFeatureMenu(feature) {
 function enterExcelTextPhotoMode() {
   if (activeAppFeature !== "scan-to-excel" || isExcelTextPhotoMode) return;
   isExcelTextPhotoMode = true;
+  collapseAllScannerDrawers();
   resetCandidateScan();
 
   if (scanTopOverlay) scanTopOverlay.style.display = "none";
