@@ -1,16 +1,14 @@
 /* =====================================================================
-   BOTTOM SHEET HASIL SCAN (NATIVE SHEET PRESENTATION)
+   BOTTOM SHEET HASIL SCAN (NATIVE SHEET PRESENTATION — RINGAN 60FPS)
    ===================================================================== */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(4, 7, 15, 0.52);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(4, 7, 15, 0.58);
   z-index: 20;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.24s ease;
+  transition: opacity 0.2s ease;
 }
 
 .sheet-backdrop.open {
@@ -34,14 +32,16 @@
   padding-left: calc(18px + var(--safe-left));
   padding-right: calc(18px + var(--safe-right));
   z-index: 25;
-  box-shadow: 0 -16px 42px rgba(4, 7, 15, 0.28);
-  transform: translateY(100%);
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 -14px 36px rgba(4, 7, 15, 0.26);
+  contain: layout style;
+  will-change: transform;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   touch-action: pan-y;
 }
 
 .scan-result-sheet.open {
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 
 .scan-result-sheet.dragging {
@@ -216,7 +216,7 @@
 }
 
 /* =====================================================================
-   MODAL KODE QR FULL SCREEN (ELEGAN & KONTRAS TINGGI UNTUK PEMINDAIAN)
+   MODAL KODE QR FULL SCREEN (ELEGAN, KONTRAS TINGGI & GPU TRANSLATE3D)
    ===================================================================== */
 .fullscreen-qr-modal {
   position: fixed;
@@ -233,12 +233,14 @@
   padding-bottom: calc(20px + var(--safe-bottom));
   padding-left: calc(18px + var(--safe-left));
   padding-right: calc(18px + var(--safe-right));
-  transform: translateY(100%);
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  contain: layout style;
+  will-change: transform;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fullscreen-qr-modal.open {
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 
 .fullscreen-qr-header {

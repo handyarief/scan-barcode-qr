@@ -1,3 +1,12 @@
+// Resource reusable untuk mencegah alokasi canvas & sampah memori (GC pause) di main thread
+let sharpnessEvalCanvas = null;
+let sharpnessEvalCtx = null;
+let sharpnessLumBuffer = null;
+let lastFocusGateEvalAt = 0;
+let lastFocusGateEvalResult = false;
+let liveCropCanvas = null;
+let liveCropCtx = null;
+
 // Pengaturan Mode Scan (Full, Square, Bar)
 function setScanMode(mode) {
   const validModes = ["full", "square", "bar"];
@@ -54,6 +63,8 @@ function resetCandidateScan() {
 function resetFocusLockState() {
   isCameraFocusedReady = false;
   focusStableFramesCount = 0;
+  lastFocusGateEvalAt = 0;
+  lastFocusGateEvalResult = false;
   if (cameraFocusRing) {
     cameraFocusRing.classList.remove("active", "locked");
   }
@@ -94,7 +105,7 @@ function showFocusRingVisual(locked = false, clientX = null, clientY = null) {
   }, 520);
 }
 
-// Mengukur ketajaman gambar frame video untuk memastikan auto-fokus tajam sebelum scan
+// Mengukur ketajaman gambar frame video (reuse canvas & Uint8Array agar bebas GC lag)
 function measureVideoFrameSharpness() {
   const videoEl = document.querySelector("#reader video");
   if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) {
@@ -106,17 +117,27 @@ function measureVideoFrameSharpness() {
     const vh = videoEl.videoHeight;
     const sw = 200;
     const sh = Math.max(112, Math.round((vh / vw) * sw));
-    const canvas = document.createElement("canvas");
-    canvas.width = sw;
-    canvas.height = sh;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return 0;
 
-    ctx.drawImage(videoEl, 0, 0, sw, sh);
-    const data = ctx.getImageData(0, 0, sw, sh).data;
-    const lum = new Uint8Array(sw * sh);
+    if (!sharpnessEvalCanvas) {
+      sharpnessEvalCanvas = document.createElement("canvas");
+      sharpnessEvalCtx = sharpnessEvalCanvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!sharpnessEvalCtx) return 0;
+
+    if (sharpnessEvalCanvas.width !== sw || sharpnessEvalCanvas.height !== sh) {
+      sharpnessEvalCanvas.width = sw;
+      sharpnessEvalCanvas.height = sh;
+    }
+
+    sharpnessEvalCtx.drawImage(videoEl, 0, 0, sw, sh);
+    const data = sharpnessEvalCtx.getImageData(0, 0, sw, sh).data;
+    const pixelCount = sw * sh;
+    if (!sharpnessLumBuffer || sharpnessLumBuffer.length !== pixelCount) {
+      sharpnessLumBuffer = new Uint8Array(pixelCount);
+    }
+    const lum = sharpnessLumBuffer;
     for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
-      lum[p] = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+      lum[p] = (77 * data[i] + 150 * data[i + 1] + 29 * data[i + 2]) >> 8;
     }
 
     let sum = 0;
@@ -144,9 +165,14 @@ function measureVideoFrameSharpness() {
   }
 }
 
-function evaluateCameraFocusGate() {
+function evaluateCameraFocusGate(forceFresh = false) {
   if (!isCameraRunning || isScanLocked || document.visibilityState !== "visible") {
     return false;
+  }
+
+  const now = Date.now();
+  if (!forceFresh && lastFocusGateEvalAt > 0 && now - lastFocusGateEvalAt < 140) {
+    return lastFocusGateEvalResult;
   }
 
   const sharpness = measureVideoFrameSharpness();
@@ -163,19 +189,22 @@ function evaluateCameraFocusGate() {
         isCameraFocusedReady = true;
         showFocusRingVisual(true);
       }
+      lastFocusGateEvalAt = now;
+      lastFocusGateEvalResult = true;
       return true;
     }
   } else {
     focusStableFramesCount = 0;
     isCameraFocusedReady = false;
-    const now = Date.now();
     if (now - lastRefocusAttemptAt > 900) {
       lastRefocusAttemptAt = now;
       triggerAutoFocus(false);
     }
   }
 
-  return isCameraFocusedReady && isSharp;
+  lastFocusGateEvalAt = now;
+  lastFocusGateEvalResult = isCameraFocusedReady && isSharp;
+  return lastFocusGateEvalResult;
 }
 
 async function waitForCameraAutoFocusLock(maxWaitMs = 1500) {
@@ -184,7 +213,7 @@ async function waitForCameraAutoFocusLock(maxWaitMs = 1500) {
 
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {
-    if (evaluateCameraFocusGate() && isCameraFocusedReady) {
+    if (evaluateCameraFocusGate(true) && isCameraFocusedReady) {
       return true;
     }
     await new Promise((resolve) => setTimeout(resolve, 90));
@@ -206,8 +235,8 @@ function startFocusMonitorLoop() {
     ) {
       return;
     }
-    evaluateCameraFocusGate();
-  }, 150);
+    evaluateCameraFocusGate(false);
+  }, 260);
 }
 
 // Validasi jarak scan wajib ±30 cm (sensor focusDistance bila tersedia + estimasi proporsi optik)
@@ -392,7 +421,7 @@ function calculateDynamicQrBox(viewfinderWidth, viewfinderHeight) {
 }
 
 const config = {
-  fps: 24,
+  fps: 12,
   disableFlip: false,
   qrbox: calculateDynamicQrBox
 };
@@ -647,7 +676,7 @@ function onScanSuccess(decodedText, decodedResult, distanceMeta = null) {
   if (isScanLocked) return;
 
   // Wajib auto-fokus tajam dan jarak ±30 cm terpenuhi
-  if (!evaluateCameraFocusGate()) {
+  if (!evaluateCameraFocusGate(false)) {
     return;
   }
 
@@ -718,16 +747,24 @@ function buildLiveCropCanvasFromVideo() {
   const sh = Math.max(16, Math.min(vh - sy, Math.ceil(cropH)));
 
   const quietPad = 24;
-  const canvas = document.createElement("canvas");
-  canvas.width = sw + quietPad * 2;
-  canvas.height = sh + quietPad * 2;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+  const targetW = sw + quietPad * 2;
+  const targetH = sh + quietPad * 2;
 
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(videoEl, sx, sy, sw, sh, quietPad, quietPad, sw, sh);
-  return canvas;
+  if (!liveCropCanvas) {
+    liveCropCanvas = document.createElement("canvas");
+    liveCropCtx = liveCropCanvas.getContext("2d", { willReadFrequently: true });
+  }
+  if (!liveCropCtx) return null;
+
+  if (liveCropCanvas.width !== targetW || liveCropCanvas.height !== targetH) {
+    liveCropCanvas.width = targetW;
+    liveCropCanvas.height = targetH;
+  }
+
+  liveCropCtx.fillStyle = "#ffffff";
+  liveCropCtx.fillRect(0, 0, targetW, targetH);
+  liveCropCtx.drawImage(videoEl, sx, sy, sw, sh, quietPad, quietPad, sw, sh);
+  return liveCropCanvas;
 }
 
 async function runNativeLiveFrameScan() {
@@ -745,7 +782,7 @@ async function runNativeLiveFrameScan() {
     return;
   }
 
-  if (!evaluateCameraFocusGate()) {
+  if (!evaluateCameraFocusGate(false)) {
     return;
   }
 
@@ -800,7 +837,7 @@ function startNativeLiveScanner() {
   if (nativeLiveScanTimer) {
     clearInterval(nativeLiveScanTimer);
   }
-  nativeLiveScanTimer = setInterval(runNativeLiveFrameScan, 160);
+  nativeLiveScanTimer = setInterval(runNativeLiveFrameScan, 220);
 }
 
 function ensureCameraStarted() {
