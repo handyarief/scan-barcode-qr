@@ -270,10 +270,20 @@ function openFeatureMenu(feature) {
       scannerViewport.classList.remove("mode-square", "mode-bar");
       scannerViewport.classList.add("mode-full");
     }
+    pushAppHistoryState("text-to-qr");
+
+    if (
+      typeof hasNativeDocumentScanner === "function" &&
+      hasNativeDocumentScanner() &&
+      typeof launchDirectNativeDocumentScanner === "function"
+    ) {
+      launchDirectNativeDocumentScanner({ fromRetake: false });
+      return;
+    }
+
     if (typeof preloadOcrWorker === "function") {
       preloadOcrWorker();
     }
-    pushAppHistoryState("text-to-qr");
   }
 
   ensureCameraStarted();
@@ -344,7 +354,11 @@ function exitExcelTextPhotoMode(fromBack = false) {
   currentRoute = "scan-to-excel-scan";
   syncHeaderBackButton(currentRoute);
   if (!isScanLocked) {
-    resumeCameraForNextScan();
+    if (isCameraRunning) {
+      resumeCameraForNextScan();
+    } else {
+      ensureCameraStarted();
+    }
   }
 }
 
