@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f62fe" />
+  <meta name="theme-color" content="#0b1220" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Scan2QR" />
@@ -24,7 +24,7 @@
 </head>
 <body>
   <div class="container">
-    <!-- Header Utama (Native Top App Bar) -->
+    <!-- Header Utama (Native Top App Bar & Transparent Camera HUD) -->
     <header>
       <div class="brand-group">
         <button type="button" id="header-back-btn" class="header-back-btn" onclick="navigateBackOneStep()" aria-label="Kembali" style="display: none;">
@@ -43,49 +43,119 @@
       </div>
     </header>
 
-    <!-- 1. Tampilan Menu Utama -->
+    <!-- 1. Tampilan Menu Utama (Native Executive Dashboard) -->
     <main id="home-menu-view" class="home-menu-view">
+      <section class="home-hero-banner" aria-label="Ringkasan Aplikasi">
+        <div class="hero-glow hero-glow-1" aria-hidden="true"></div>
+        <div class="hero-glow hero-glow-2" aria-hidden="true"></div>
+        <div class="hero-top-row">
+          <span class="hero-status-pill">
+            <span class="hero-status-dot" aria-hidden="true"></span>
+            PRO SCAN SUITE
+          </span>
+          <span class="hero-version-tag">Native Engine</span>
+        </div>
+        <h2 class="hero-headline">Pindai Lebih Cepat,<br />Presisi &amp; Terstruktur</h2>
+        <p class="hero-subtext">Konversi barcode 1D/2D ke QR, rekap stok multi-kolom ke Excel, dan ekstraksi teks dokumen dalam satu layar.</p>
+        <div class="hero-feature-chips" aria-hidden="true">
+          <span class="hero-chip">Auto-Focus 30cm</span>
+          <span class="hero-chip">ML Kit OCR</span>
+          <span class="hero-chip">Export .xlsx</span>
+        </div>
+      </section>
+
+      <div class="home-section-heading">
+        <span class="home-section-title">Mode Pemindaian</span>
+        <span class="home-section-count">3 Fitur</span>
+      </div>
+
       <div class="home-menu-grid">
         <button type="button" class="menu-tile-card tile-blue" onclick="openFeatureMenu('1d-to-qr')">
-          <div class="tile-icon-box" aria-hidden="true">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-              <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-              <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-              <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
-              <line x1="7" y1="8" x2="7" y2="16" />
-              <line x1="10" y1="8" x2="10" y2="16" />
-              <line x1="14" y1="8" x2="14" y2="16" />
-              <line x1="17" y1="8" x2="17" y2="16" />
-            </svg>
+          <div class="tile-top-row">
+            <div class="tile-icon-box" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                <line x1="7" y1="8" x2="7" y2="16" />
+                <line x1="10" y1="8" x2="10" y2="16" />
+                <line x1="14" y1="8" x2="14" y2="16" />
+                <line x1="17" y1="8" x2="17" y2="16" />
+              </svg>
+            </div>
+            <span class="tile-badge">QR</span>
           </div>
-          <div class="tile-title">1D to QR</div>
-          <div class="tile-desc">Scan barcode 1D/2D &amp; ubah jadi QR Code</div>
+          <div class="tile-content">
+            <div class="tile-title">1D to QR</div>
+            <div class="tile-desc">Scan barcode 1D/2D &amp; ubah jadi QR Code</div>
+          </div>
+          <div class="tile-footer-row" aria-hidden="true">
+            <span class="tile-cta-label">Buka Kamera</span>
+            <span class="tile-arrow">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </span>
+          </div>
         </button>
 
         <button type="button" class="menu-tile-card tile-green" onclick="openFeatureMenu('scan-to-excel')">
-          <div class="tile-icon-box" aria-hidden="true">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <line x1="3" y1="9" x2="21" y2="9" />
-              <line x1="3" y1="15" x2="21" y2="15" />
-              <line x1="9" y1="9" x2="9" y2="21" />
-            </svg>
+          <div class="tile-top-row">
+            <div class="tile-icon-box" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <line x1="3" y1="9" x2="21" y2="9" />
+                <line x1="3" y1="15" x2="21" y2="15" />
+                <line x1="9" y1="9" x2="9" y2="21" />
+              </svg>
+            </div>
+            <span class="tile-badge">XLSX</span>
           </div>
-          <div class="tile-title">Scan to Excel</div>
-          <div class="tile-desc">Rekap multi-kolom &amp; export file .xlsx</div>
+          <div class="tile-content">
+            <div class="tile-title">Scan to Excel</div>
+            <div class="tile-desc">Rekap multi-kolom &amp; export file .xlsx</div>
+          </div>
+          <div class="tile-footer-row" aria-hidden="true">
+            <span class="tile-cta-label">Kelola Task</span>
+            <span class="tile-arrow">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </span>
+          </div>
         </button>
 
         <button type="button" class="menu-tile-card tile-purple" onclick="openFeatureMenu('text-to-qr')">
-          <div class="tile-icon-box" aria-hidden="true">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-              <circle cx="12" cy="13" r="3" />
-            </svg>
+          <div class="tile-purple-left">
+            <div class="tile-icon-box" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
+            </div>
+            <div class="tile-content">
+              <div class="tile-title-row">
+                <span class="tile-title">Text to QR</span>
+                <span class="tile-badge">LENS OCR</span>
+              </div>
+              <div class="tile-desc">Foto teks/SN dokumen &amp; pilih blok menjadi QR</div>
+            </div>
           </div>
-          <div class="tile-title">Text to QR</div>
-          <div class="tile-desc">Foto teks/SN dokumen &amp; pilih blok menjadi QR</div>
+          <span class="tile-arrow" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </span>
         </button>
+      </div>
+
+      <div class="home-footer-strip" aria-hidden="true">
+        <span>Siap Offline</span>
+        <span class="footer-dot">•</span>
+        <span>Dual-Engine Scanner</span>
+        <span class="footer-dot">•</span>
+        <span>Anti-Double Scan</span>
       </div>
     </main>
 
@@ -99,26 +169,37 @@
           </svg>
         </div>
         <div class="new-task-btn-text">
-          <span class="new-task-btn-title">+ New Task</span>
-          <span class="new-task-btn-sub">Buat file Excel baru &amp; atur nama kolom</span>
+          <span class="new-task-btn-title">Buat Task Excel Baru</span>
+          <span class="new-task-btn-sub">Atur nama file, jumlah &amp; urutan kolom otomatis</span>
+        </div>
+        <div class="new-task-chevron" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
         </div>
       </button>
 
       <div class="excel-running-section">
         <div class="excel-running-header">
-          <span class="excel-running-title">Task Berjalan</span>
+          <div class="excel-running-title-group">
+            <span class="excel-running-title">Task Berjalan</span>
+            <span class="excel-running-subtitle">Tersimpan otomatis di perangkat</span>
+          </div>
           <span id="excel-running-count" class="excel-count-badge">0 task</span>
         </div>
         <div id="excel-running-tasks-list" class="excel-running-list"></div>
       </div>
 
-      <button type="button" class="secondary" onclick="backToMainMenu()">← Kembali ke Menu Utama</button>
+      <button type="button" class="secondary excel-back-home-btn" onclick="backToMainMenu()">← Kembali ke Menu Utama</button>
     </section>
 
     <!-- 3. Form New Excel -->
     <section id="excel-new-task-view" class="excel-new-task-view" style="display: none;">
       <div class="card new-excel-card">
-        <div class="new-excel-card-title">Pengaturan Excel Baru</div>
+        <div class="new-excel-card-header">
+          <div class="new-excel-card-title">Pengaturan Excel Baru</div>
+          <p class="new-excel-card-sub">Konfigurasi struktur tabel sebelum mulai memindai</p>
+        </div>
 
         <div class="form-group">
           <label for="new-excel-task-name" class="form-label">Nama File / Task</label>
@@ -152,12 +233,12 @@
 
         <div class="new-excel-form-actions">
           <button type="button" class="secondary" onclick="openExcelTaskHubView()">Batal</button>
-          <button type="button" onclick="createAndStartExcelTask()">Mulai Scan →</button>
+          <button type="button" class="start-scan-primary-btn" onclick="createAndStartExcelTask()">Mulai Scan →</button>
         </div>
       </div>
     </section>
 
-    <!-- 4. Area Kamera & Pemindai -->
+    <!-- 4. Area Kamera & Pemindai Full-Screen (Ala CamScanner & Google Lens) -->
     <section id="scanner-card" class="card scanner-card" style="display: none;">
       <div id="scanner-viewport" class="scanner-viewport mode-full">
         <div id="reader"></div>
@@ -173,7 +254,7 @@
           <div id="scan-instruction" class="scan-instruction"></div>
         </div>
 
-        <!-- Panduan Bingkai Scan -->
+        <!-- Panduan Bingkai Scan (Geometri Presisi Sesuai Engine) -->
         <div id="scan-guide" class="scan-guide">
           <span class="guide-corner corner-tl"></span>
           <span class="guide-corner corner-tr"></span>
@@ -186,7 +267,7 @@
         <!-- Toast Cepat Saat Scan Masuk Excel -->
         <div id="excel-scan-toast" class="excel-scan-toast"></div>
 
-        <!-- Bar Kontrol Kamera Bawah -->
+        <!-- Bar Kontrol Kamera Bawah (Floating Native Camera HUD) -->
         <div class="scan-bottom-controls" onclick="event.stopPropagation()">
           <button type="button" id="flash-btn" class="icon-circle-btn" onclick="toggleFlash()" title="Flash / Senter" aria-label="Flash">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -204,7 +285,7 @@
           </button>
 
           <button type="button" id="photo-shutter-btn" class="photo-shutter-circle-btn" onclick="triggerPhotoCapture()" title="Foto Teks / Dokumen" aria-label="Foto Teks">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
               <circle cx="12" cy="13" r="3" />
             </svg>
@@ -256,56 +337,76 @@
         </div>
       </div>
 
-      <!-- Slider Zoom -->
-      <div id="zoom-box" class="zoom-control">
-        <span>Zoom</span>
+      <!-- Slider Zoom (Dark-Glass Floating Popover) -->
+      <div id="zoom-box" class="zoom-control" onclick="event.stopPropagation()">
+        <span class="zoom-label">Zoom</span>
         <input type="range" id="zoom-slider" min="1" max="5" step="0.1" value="1" />
         <span id="zoom-value">1.0x</span>
         <button type="button" id="auto-zoom-btn" class="mini-pill-btn" onclick="toggleAutoZoom()">Auto</button>
       </div>
       <span id="flash-status">Flash OFF</span>
 
-      <!-- Input Manual -->
-      <div id="manual-panel" class="manual-input">
+      <!-- Input Manual (Dark-Glass Floating Popover) -->
+      <div id="manual-panel" class="manual-input" onclick="event.stopPropagation()">
         <input type="text" id="scanner-input" placeholder="Ketik atau tempel kode barcode..." autocomplete="off" />
         <button type="button" id="manual-submit-btn" onclick="handleManualSubmit()">Buat QR</button>
       </div>
 
-      <!-- Panel Notes Hasil Scan (Menu 1D to QR) -->
-      <div id="qr-scan-notes-panel" class="qr-notes-panel" style="display: none;">
-        <div class="qr-notes-header">
+      <!-- Panel Notes Hasil Scan (Collapsible Native Bottom Drawer - Menu 1D to QR) -->
+      <div id="qr-scan-notes-panel" class="qr-notes-panel scanner-drawer" style="display: none;" onclick="event.stopPropagation()">
+        <div class="drawer-grabber-bar" onclick="toggleScannerDrawer('qr-scan-notes-panel')" role="button" aria-label="Buka atau tutup Notes Hasil Scan">
+          <span class="drawer-grabber-pill"></span>
+        </div>
+        <div class="qr-notes-header" onclick="toggleScannerDrawer('qr-scan-notes-panel')">
           <div class="qr-notes-title-wrap">
             <span class="qr-notes-title">Notes Hasil Scan</span>
             <span id="qr-notes-count" class="qr-notes-badge">0 item</span>
           </div>
+          <button type="button" class="drawer-toggle-btn" onclick="event.stopPropagation(); toggleScannerDrawer('qr-scan-notes-panel')" aria-expanded="false" aria-label="Toggle Panel Notes">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="18 15 12 9 6 15" />
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-collapsible-body">
           <div class="qr-notes-actions">
             <button type="button" id="qr-copy-all-btn" class="qr-notes-btn primary" onclick="copyAllQrNotes()" disabled>Salin Semua</button>
             <button type="button" id="qr-copy-selected-btn" class="qr-notes-btn secondary-blue" onclick="copySelectedQrNotes()" disabled>Salin Pilihan</button>
             <button type="button" id="qr-clear-notes-btn" class="qr-notes-btn danger" onclick="clearAllQrNotes()" disabled>Hapus</button>
           </div>
+          <div id="qr-notes-feedback" class="qr-notes-feedback"></div>
+          <div id="qr-notes-list" class="qr-notes-list"></div>
         </div>
-        <div id="qr-notes-feedback" class="qr-notes-feedback"></div>
-        <div id="qr-notes-list" class="qr-notes-list"></div>
       </div>
 
-      <!-- Panel Sesi Tabel Scan to Excel -->
-      <div id="excel-session-panel" class="excel-session-panel" style="display: none;">
+      <!-- Panel Sesi Tabel Scan to Excel (Collapsible Native Bottom Drawer) -->
+      <div id="excel-session-panel" class="excel-session-panel scanner-drawer" style="display: none;" onclick="event.stopPropagation()">
+        <div class="drawer-grabber-bar" onclick="toggleScannerDrawer('excel-session-panel')" role="button" aria-label="Buka atau tutup Tabel Excel">
+          <span class="drawer-grabber-pill"></span>
+        </div>
         <div class="excel-panel-header">
-          <div class="excel-panel-title-wrap">
+          <div class="excel-panel-title-wrap" onclick="toggleScannerDrawer('excel-session-panel')">
             <span id="excel-active-task-name" class="excel-panel-title">Excel Task</span>
             <span id="excel-row-count" class="excel-count-badge">0 baris</span>
           </div>
           <div class="excel-panel-actions">
             <button type="button" class="excel-finish-btn" onclick="markCurrentExcelTaskCompleted()">Selesai</button>
-            <button type="button" id="excel-download-btn" class="excel-export-btn" onclick="exportScannedListToExcel()" disabled>Download .xlsx</button>
+            <button type="button" id="excel-download-btn" class="excel-export-btn" onclick="exportScannedListToExcel()" disabled>.xlsx</button>
+            <button type="button" class="drawer-toggle-btn" onclick="toggleScannerDrawer('excel-session-panel')" aria-expanded="false" aria-label="Toggle Tabel Excel">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="18 15 12 9 6 15" />
+              </svg>
+            </button>
           </div>
         </div>
         <div id="excel-target-col-bar" class="excel-target-col-bar"></div>
-        <div class="excel-table-wrap">
-          <table class="excel-table">
-            <thead id="excel-rows-thead"></thead>
-            <tbody id="excel-rows-tbody"></tbody>
-          </table>
+        <div class="drawer-collapsible-body">
+          <div class="excel-table-wrap">
+            <table class="excel-table">
+              <thead id="excel-rows-thead"></thead>
+              <tbody id="excel-rows-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
