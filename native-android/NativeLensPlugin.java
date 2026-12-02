@@ -240,16 +240,25 @@ public class NativeLensPlugin extends Plugin {
 
         int requestedLimit = call.getInt("pageLimit", 1);
         int pageLimit = Math.max(1, Math.min(20, requestedLimit));
+        boolean includePdf = Boolean.TRUE.equals(call.getBoolean("includePdf", false));
 
-        GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
+        GmsDocumentScannerOptions.Builder optionsBuilder = new GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
             .setPageLimit(pageLimit)
-            .setResultFormats(
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL);
+
+        if (includePdf) {
+            optionsBuilder.setResultFormats(
                 GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
                 GmsDocumentScannerOptions.RESULT_FORMAT_PDF
-            )
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build();
+            );
+        } else {
+            optionsBuilder.setResultFormats(
+                GmsDocumentScannerOptions.RESULT_FORMAT_JPEG
+            );
+        }
+
+        GmsDocumentScannerOptions options = optionsBuilder.build();
 
         GmsDocumentScanner scanner = GmsDocumentScanning.getClient(options);
         pendingScanCall = call;
@@ -328,16 +337,18 @@ public class NativeLensPlugin extends Plugin {
         }
 
         executor.execute(() -> {
+            Bitmap bitmap = null;
             try {
-                Bitmap bitmap = decodeBase64ToBitmap(rawBase64);
+                bitmap = decodeBase64ToBitmap(rawBase64);
                 if (bitmap == null) {
                     call.reject("DECODE_ERROR");
                     return;
                 }
 
-                final int imgW = bitmap.getWidth();
-                final int imgH = bitmap.getHeight();
-                InputImage inputImage = InputImage.fromBitmap(bitmap, 0);
+                final Bitmap bitmapRef = bitmap;
+                final int imgW = bitmapRef.getWidth();
+                final int imgH = bitmapRef.getHeight();
+                InputImage inputImage = InputImage.fromBitmap(bitmapRef, 0);
                 TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
 
                 recognizer.process(inputImage)
@@ -390,13 +401,22 @@ public class NativeLensPlugin extends Plugin {
                         ret.put("height", imgH);
                         ret.put("words", words);
                         recognizer.close();
+                        if (!bitmapRef.isRecycled()) {
+                            bitmapRef.recycle();
+                        }
                         call.resolve(ret);
                     })
                     .addOnFailureListener(e -> {
                         recognizer.close();
+                        if (!bitmapRef.isRecycled()) {
+                            bitmapRef.recycle();
+                        }
                         call.reject("OCR_ERROR: " + e.getMessage());
                     });
             } catch (Exception e) {
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
                 call.reject("OCR_EXCEPTION: " + e.getMessage());
             }
         });
@@ -412,16 +432,18 @@ public class NativeLensPlugin extends Plugin {
         }
 
         executor.execute(() -> {
+            Bitmap bitmap = null;
             try {
-                Bitmap bitmap = decodeBase64ToBitmap(rawBase64);
+                bitmap = decodeBase64ToBitmap(rawBase64);
                 if (bitmap == null) {
                     call.reject("DECODE_ERROR");
                     return;
                 }
 
-                final int imgW = bitmap.getWidth();
-                final int imgH = bitmap.getHeight();
-                InputImage inputImage = InputImage.fromBitmap(bitmap, 0);
+                final Bitmap bitmapRef = bitmap;
+                final int imgW = bitmapRef.getWidth();
+                final int imgH = bitmapRef.getHeight();
+                InputImage inputImage = InputImage.fromBitmap(bitmapRef, 0);
                 BarcodeScannerOptions options = new BarcodeScannerOptions.Builder()
                     .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
                     .build();
@@ -455,13 +477,22 @@ public class NativeLensPlugin extends Plugin {
                         ret.put("height", imgH);
                         ret.put("barcodes", items);
                         scanner.close();
+                        if (!bitmapRef.isRecycled()) {
+                            bitmapRef.recycle();
+                        }
                         call.resolve(ret);
                     })
                     .addOnFailureListener(e -> {
                         scanner.close();
+                        if (!bitmapRef.isRecycled()) {
+                            bitmapRef.recycle();
+                        }
                         call.reject("BARCODE_PHOTO_ERROR: " + e.getMessage());
                     });
             } catch (Exception e) {
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
                 call.reject("BARCODE_PHOTO_EXCEPTION: " + e.getMessage());
             }
         });
