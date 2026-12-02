@@ -5,6 +5,7 @@ let endHandleEl = null;
 let isNativeDocumentScanLaunching = false;
 let photoLensResizeObserver = null;
 let photoCopyStatusTimer = null;
+let cachedNativeBarcodeDetector = null;
 
 function getNativeLensPlugin() {
   if (
@@ -722,33 +723,42 @@ function getDedicatedFileScanner() {
   }
 }
 
+function getCachedNativeBarcodeDetector() {
+  if (typeof window.BarcodeDetector === "undefined") return null;
+  if (cachedNativeBarcodeDetector) return cachedNativeBarcodeDetector;
+  try {
+    cachedNativeBarcodeDetector = new window.BarcodeDetector({
+      formats: [
+        "code_128",
+        "code_39",
+        "code_93",
+        "codabar",
+        "ean_13",
+        "ean_8",
+        "itf",
+        "upc_a",
+        "upc_e",
+        "qr_code",
+        "data_matrix",
+        "aztec",
+        "pdf417"
+      ]
+    });
+  } catch (e) {
+    try {
+      cachedNativeBarcodeDetector = new window.BarcodeDetector();
+    } catch (err) {
+      cachedNativeBarcodeDetector = null;
+    }
+  }
+  return cachedNativeBarcodeDetector;
+}
+
 async function detectBarcodeBoxesWithNativeDetector(source, scaleFactor = 1) {
-  if (typeof window.BarcodeDetector === "undefined") return [];
+  const detector = getCachedNativeBarcodeDetector();
+  if (!detector) return [];
   const invScale = scaleFactor > 0 ? 1 / scaleFactor : 1;
   try {
-    let detector;
-    try {
-      detector = new window.BarcodeDetector({
-        formats: [
-          "code_128",
-          "code_39",
-          "code_93",
-          "codabar",
-          "ean_13",
-          "ean_8",
-          "itf",
-          "upc_a",
-          "upc_e",
-          "qr_code",
-          "data_matrix",
-          "aztec",
-          "pdf417"
-        ]
-      });
-    } catch (e) {
-      detector = new window.BarcodeDetector();
-    }
-
     const detected = await detector.detect(source);
     if (!Array.isArray(detected) || detected.length === 0) return [];
 
