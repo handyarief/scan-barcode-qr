@@ -2,10 +2,27 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Jenis build APK (release = siap pakai, debug = pengujian)'
+        required: true
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - debug
+      export_keystore:
+        description: 'Ekspor keystore baru ke Artifact (HANYA untuk repo Private)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BUILD_TYPE: ${{ inputs.build_type || 'release' }}
+      EXPORT_KEYSTORE: ${{ inputs.export_keystore == true && 'true' || 'false' }}
     steps:
       - name: Ambil kode dari GitHub
         uses: actions/checkout@v4
@@ -33,7 +50,7 @@ jobs:
             || curl -fsSL --retry 3 --retry-delay 2 "https://unpkg.com/tesseract.js@5/dist/tesseract.min.js" -o www/vendor/tesseract.min.js
           ls -lh www/vendor/
 
-      - name: Instal Capacitor & Plugin Google ML Kit
+      - name: Instal Capacitor & Siapkan Proyek Android
         run: |
           npm install
           npx cap add android
@@ -156,8 +173,12 @@ jobs:
           print("Ikon launcher Android berhasil dibuat dari logo.png")
           PY_EOF
 
-      - name: Pasang Plugin Native ML Kit (CamScanner, Lens OCR & Barcode Auto-Zoom)
+      - name: Pasang Plugin Native ML Kit (CamScanner, Lens OCR & Simpan File)
         run: |
+          if [ ! -f "native-android/NativeLensPlugin.java" ]; then
+            echo "ERROR: File native-android/NativeLensPlugin.java tidak ditemukan!"
+            exit 1
+          fi
           mkdir -p android/app/src/main/java/com/handyarief/scanlens
           cp native-android/NativeLensPlugin.java android/app/src/main/java/com/handyarief/scanlens/NativeLensPlugin.java
           cat << 'EOF' > android/app/src/main/java/com/handyarief/scanlens/MainActivity.java
@@ -214,15 +235,163 @@ jobs:
           fs.writeFileSync(p, xml);
           NODE_EOF
 
+      - name: Siapkan Release Keystore (Hybrid GitHub Secrets / Auto Keytool)
+        if: env.BUILD_TYPE == 'release'
+        env:
+          SECRET_KS_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SECRET_KS_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="${RUNNER_TEMP}/scanlens-release.jks"
+          HAS_B64=$([ -n "${SECRET_KS_B64}" ] && echo 1 || echo 0)
+          HAS_SP=$([ -n "${SECRET_KS_PASS}" ] && echo 1 || echo 0)
+          HAS_AL=$([ -n "${SECRET_KEY_ALIAS}" ] && echo 1 || echo 0)
+          HAS_KP=$([ -n "${SECRET_KEY_PASS}" ] && echo 1 || echo 0)
+          FILLED_COUNT=$((HAS_B64 + HAS_SP + HAS_AL + HAS_KP))
+
+          if [ "${FILLED_COUNT}" -eq 4 ]; then
+            echo "Menggunakan Release Keystore permanen dari GitHub Secrets."
+            printf '%s' "${SECRET_KS_B64}" | tr -d '[:space:]' | base64 -d > "${KEYSTORE_PATH}"
+            STORE_PASS="${SECRET_KS_PASS}"
+            KEY_ALIAS="${SECRET_KEY_ALIAS}"
+            KEY_PASS="${SECRET_KEY_PASS}"
+
+            keytool -list -keystore "${KEYSTORE_PATH}" -storepass "${STORE_PASS}" -alias "${KEY_ALIAS}" >/dev/null
+            echo "KEYSTORE_GENERATED=false" >> "${GITHUB_ENV}"
+          elif [ "${FILLED_COUNT}" -gt 0 ]; then
+            echo "ERROR: Konfigurasi GitHub Secrets tidak lengkap (${FILLED_COUNT}/4 terisi)."
+            echo "Pastikan ke-4 secret terisi: RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD."
+            exit 1
+          else
+            echo "GitHub Secrets belum diisi. Membuat Release Keystore otomatis via keytool..."
+            STORE_PASS=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)
+            KEY_ALIAS="scanlens"
+            KEY_PASS="${STORE_PASS}"
+            echo "::add-mask::${STORE_PASS}"
+
+            keytool -genkeypair -v \
+              -keystore "${KEYSTORE_PATH}" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias "${KEY_ALIAS}" \
+              -storepass "${STORE_PASS}" \
+              -keypass "${KEY_PASS}" \
+              -dname "CN=Scan QR Lens, OU=Mobile, O=HandyArief, L=Bekasi, ST=Jawa Barat, C=ID"
+
+            echo "KEYSTORE_GENERATED=true" >> "${GITHUB_ENV}"
+
+            if [ "${EXPORT_KEYSTORE}" = "true" ]; then
+              EXPORT_DIR="${RUNNER_TEMP}/keystore-export"
+              mkdir -p "${EXPORT_DIR}"
+              cp "${KEYSTORE_PATH}" "${EXPORT_DIR}/scanlens-release.jks"
+              base64 -w 0 "${KEYSTORE_PATH}" > "${EXPORT_DIR}/keystore-base64.txt"
+              cat << EOF_INFO > "${EXPORT_DIR}/info-secrets.txt"
+          Simpan file ini di tempat aman (Google Drive pribadi), lalu isi 4 GitHub Secrets berikut agar APK versi selanjutnya bisa langsung update menimpa tanpa uninstall:
+
+          1. RELEASE_KEYSTORE_BASE64   : (salin seluruh isi file keystore-base64.txt)
+          2. RELEASE_KEYSTORE_PASSWORD : ${STORE_PASS}
+          3. RELEASE_KEY_ALIAS         : ${KEY_ALIAS}
+          4. RELEASE_KEY_PASSWORD      : ${KEY_PASS}
+          EOF_INFO
+              echo "Keystore baru disiapkan untuk diekspor ke Artifact."
+            fi
+          fi
+
+          {
+            echo "SIGN_STORE_FILE=${KEYSTORE_PATH}"
+            echo "SIGN_STORE_PASSWORD=${STORE_PASS}"
+            echo "SIGN_KEY_ALIAS=${KEY_ALIAS}"
+            echo "SIGN_KEY_PASSWORD=${KEY_PASS}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Konfigurasi Versi & Signing Release di build.gradle
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          node << 'NODE_EOF'
+          const fs = require("fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const versionName = String(pkg.version || "1.0.0").trim();
+          const versionCode = Math.max(1, parseInt(process.env.APP_VERSION_CODE || "1", 10) || 1);
+          const buildType = process.env.BUILD_TYPE || "release";
+
+          const gradlePath = "android/app/build.gradle";
+          let gradle = fs.readFileSync(gradlePath, "utf8");
+
+          gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+          gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+          if (buildType === "release") {
+            const signingBlock = [
+              "    signingConfigs {",
+              "        release {",
+              "            if (System.getenv('SIGN_STORE_FILE')) {",
+              "                storeFile file(System.getenv('SIGN_STORE_FILE'))",
+              "                storePassword System.getenv('SIGN_STORE_PASSWORD')",
+              "                keyAlias System.getenv('SIGN_KEY_ALIAS')",
+              "                keyPassword System.getenv('SIGN_KEY_PASSWORD')",
+              "            }",
+              "        }",
+              "    }",
+              "    buildTypes {"
+            ].join("\n");
+
+            if (!gradle.includes("signingConfigs")) {
+              gradle = gradle.replace(/^\s*buildTypes\s*\{/m, signingBlock);
+            }
+
+            if (!gradle.includes("signingConfig signingConfigs.release")) {
+              gradle = gradle.replace(
+                /(buildTypes\s*\{[\s\S]*?release\s*\{)/,
+                "$1\n            signingConfig signingConfigs.release"
+              );
+            }
+
+            gradle = gradle.replace(/minifyEnabled\s+true/, "minifyEnabled false");
+          }
+
+          fs.writeFileSync(gradlePath, gradle);
+          console.log(`Gradle dikonfigurasi: mode=${buildType}, versionName=${versionName}, versionCode=${versionCode}`);
+          NODE_EOF
+
       - name: Sinkronisasi & Rakit APK
         run: |
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ "${BUILD_TYPE}" = "release" ]; then
+            ./gradlew assembleRelease
+            ls -lh app/build/outputs/apk/release/app-release.apk
+          else
+            ./gradlew assembleDebug
+            ls -lh app/build/outputs/apk/debug/app-debug.apk
+          fi
 
-      - name: Unggah Hasil APK
+      - name: Unggah Hasil APK Release
+        if: env.BUILD_TYPE == 'release'
         uses: actions/upload-artifact@v4
         with:
-          name: scan-qr-lens-apk
+          name: scan-qr-lens-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Unggah Hasil APK Debug
+        if: env.BUILD_TYPE == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: scan-qr-lens-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Unggah Backup Keystore (Opsional untuk Repo Private)
+        if: env.BUILD_TYPE == 'release' && env.EXPORT_KEYSTORE == 'true' && env.KEYSTORE_GENERATED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: scan-qr-lens-keystore-backup
+          path: ${{ runner.temp }}/keystore-export/
+          retention-days: 1
+          if-no-files-found: ignore
