@@ -1,4 +1,32 @@
 // 6. Getar haptic native, bunyi beep singkat & notifikasi duplikat saat scan berhasil
+let lastCopiedScanCode = "";
+let lastCopiedScanUntil = 0;
+let isCopyingScanSheet = false;
+let isSavingQrPng = false;
+
+function setRecentCopiedScanCooldown(rawCode, durationMs = 1500) {
+  const cleanCode = String(rawCode || "").trim();
+  if (!cleanCode) return;
+  lastCopiedScanCode = cleanCode;
+  lastCopiedScanUntil = Date.now() + Math.max(0, Number(durationMs) || 0);
+}
+
+function clearRecentCopiedScanCooldown() {
+  lastCopiedScanCode = "";
+  lastCopiedScanUntil = 0;
+}
+
+function isRecentCopiedScanBlocked(rawCode) {
+  const cleanCode = String(rawCode || "").trim();
+  if (!cleanCode || !lastCopiedScanCode) return false;
+  if (Date.now() >= lastCopiedScanUntil) {
+    lastCopiedScanCode = "";
+    lastCopiedScanUntil = 0;
+    return false;
+  }
+  return cleanCode === lastCopiedScanCode;
+}
+
 function triggerHapticFeedback(style = "success") {
   try {
     if (!navigator.vibrate) return;
@@ -74,6 +102,16 @@ function playDuplicateBeep() {
   } catch (e) {}
 }
 
+function setSheetCopyActionVisibility(hidden) {
+  if (!sheetCopyBtn) return;
+  sheetCopyBtn.disabled = Boolean(hidden);
+  sheetCopyBtn.style.display = hidden ? "none" : "";
+  const copyRow = sheetCopyBtn.closest(".sheet-copy-row");
+  if (copyRow) {
+    copyRow.style.display = hidden ? "none" : "";
+  }
+}
+
 // 9. Kontrol Bottom Sheet Hasil Scan & Full Screen QR
 function openScanSheet(cleanText, formatName, duplicateInfo = null) {
   const isDup = Boolean(duplicateInfo);
@@ -89,9 +127,16 @@ function openScanSheet(cleanText, formatName, duplicateInfo = null) {
     sheetCompletedBtn.disabled = isDup;
     sheetCompletedBtn.style.display = isDup ? "none" : "";
   }
+  setSheetCopyActionVisibility(isDup);
+
   if (sheetDuplicateAlert) {
     if (isDup) {
-      sheetDuplicateAlert.textContent = `Nomor "${cleanText}" sudah pernah di-scan (Baris #${duplicateInfo.rowNumber}, Kolom "${duplicateInfo.colName}"). Input otomatis dibatalkan. Tekan panah bawah atau swipe ke bawah untuk scan lagi.`;
+      if (duplicateInfo.source === "notes" || activeAppFeature === "1d-to-qr") {
+        const orderNum = duplicateInfo.itemNumber || 1;
+        sheetDuplicateAlert.textContent = `Nomor "${cleanText}" sudah pernah di-scan dan tercatat di Notes (Urutan #${orderNum}). Input otomatis dibatalkan. Tekan panah bawah atau swipe ke bawah untuk scan lagi.`;
+      } else {
+        sheetDuplicateAlert.textContent = `Nomor "${cleanText}" sudah pernah di-scan (Baris #${duplicateInfo.rowNumber}, Kolom "${duplicateInfo.colName}"). Input otomatis dibatalkan. Tekan panah bawah atau swipe ke bawah untuk scan lagi.`;
+      }
       sheetDuplicateAlert.style.display = "block";
     } else {
       sheetDuplicateAlert.textContent = "";
@@ -166,6 +211,7 @@ function closeScanSheetOnly() {
     sheetCompletedBtn.disabled = false;
     sheetCompletedBtn.style.display = "";
   }
+  setSheetCopyActionVisibility(false);
 }
 
 function dismissScanSheet(fromBack = false) {
@@ -175,6 +221,10 @@ function dismissScanSheet(fromBack = false) {
       window.history.back();
       return;
     }
+  }
+  const dismissedCode = (pendingScanData && pendingScanData.text) || lastScanned;
+  if (dismissedCode) {
+    setRecentCopiedScanCooldown(dismissedCode, 900);
   }
   isSheetHistoryPushed = false;
   closeScanSheetOnly();
@@ -199,52 +249,61 @@ function dismissScanSheet(fromBack = false) {
 }
 
 function copyScanSheetValue() {
+  if (isPendingScanDuplicate || isCopyingScanSheet) return;
   const useHistory = typeof shouldUseBrowserHistory === "function" ? shouldUseBrowserHistory() : true;
   const activeCode = (pendingScanData && pendingScanData.text) || lastScanned;
   if (!activeCode) return;
 
-  triggerHapticFeedback("light");
-  writeTextToClipboardSafe(activeCode);
+  isCopyingScanSheet = true;
+  try {
+    triggerHapticFeedback("light");
+    writeTextToClipboardSafe(activeCode);
+    setRecentCopiedScanCooldown(activeCode, 1500);
 
-  if (activeAppFeature === "1d-to-qr") {
-    addQrScanNote(activeCode);
-    showQrNotesFeedback("Hasil scan disalin & masuk ke Notes!", false);
-  }
-
-  if (sheetCopyBtn) {
-    sheetCopyBtn.textContent = "Copied";
-    setTimeout(() => {
-      if (sheetCopyBtn) {
-        sheetCopyBtn.textContent = "Copy";
+    if (activeAppFeature === "1d-to-qr") {
+      const added = addQrScanNote(activeCode);
+      if (added) {
+        showQrNotesFeedback("Hasil scan disalin & masuk ke Notes!", false);
       }
-    }, 1400);
-  }
-
-  const shouldPopSheetHistory = Boolean(useHistory && isSheetHistoryPushed && window.history.length > 1);
-  isSheetHistoryPushed = false;
-  closeScanSheetOnly();
-  isScanLocked = false;
-  lastScanned = "";
-  pendingScanData = null;
-  isPendingScanDuplicate = false;
-  resetCandidateScan();
-  if (activeAppFeature === "scan-to-excel") {
-    currentRoute = "scan-to-excel-scan";
-  } else if (activeAppFeature === "1d-to-qr" || activeAppFeature === "text-to-qr") {
-    currentRoute = activeAppFeature;
-  }
-  if (typeof syncHeaderBackButton === "function") {
-    syncHeaderBackButton(currentRoute);
-  }
-  if (shouldPopSheetHistory) {
-    ignoreNextSheetPopState = true;
-    try {
-      window.history.back();
-    } catch (err) {
-      ignoreNextSheetPopState = false;
     }
+
+    if (sheetCopyBtn) {
+      sheetCopyBtn.textContent = "Copied";
+      setTimeout(() => {
+        if (sheetCopyBtn) {
+          sheetCopyBtn.textContent = "Copy";
+        }
+      }, 1400);
+    }
+
+    const shouldPopSheetHistory = Boolean(useHistory && isSheetHistoryPushed && window.history.length > 1);
+    isSheetHistoryPushed = false;
+    closeScanSheetOnly();
+    isScanLocked = false;
+    lastScanned = "";
+    pendingScanData = null;
+    isPendingScanDuplicate = false;
+    resetCandidateScan();
+    if (activeAppFeature === "scan-to-excel") {
+      currentRoute = "scan-to-excel-scan";
+    } else if (activeAppFeature === "1d-to-qr" || activeAppFeature === "text-to-qr") {
+      currentRoute = activeAppFeature;
+    }
+    if (typeof syncHeaderBackButton === "function") {
+      syncHeaderBackButton(currentRoute);
+    }
+    if (shouldPopSheetHistory) {
+      ignoreNextSheetPopState = true;
+      try {
+        window.history.back();
+      } catch (err) {
+        ignoreNextSheetPopState = false;
+      }
+    }
+    resumeCameraForNextScan();
+  } finally {
+    isCopyingScanSheet = false;
   }
-  resumeCameraForNextScan();
 }
 
 function openFullscreenQrModalDirect() {
@@ -282,6 +341,7 @@ function completeScan() {
 
   if (activeAppFeature === "scan-to-excel") {
     addScannedItemToExcel(activeCode);
+    setRecentCopiedScanCooldown(activeCode, 1200);
     closeScanSheetOnly();
     isScanLocked = false;
     lastScanned = "";
@@ -374,14 +434,23 @@ function detectScanFormatType(value, fallbackLabel = "") {
   return fallbackLabel || `Scan ${currentScanMode.toUpperCase()}`;
 }
 
-function generateQR(text, formatName = "Scan", directFullscreen = false) {
-  const cleanText = text.trim();
+function generateQR(text, formatName = "Scan", directFullscreen = false, skipNotesDuplicate = false) {
+  const cleanText = String(text || "").trim();
   if (!cleanText || isScanLocked || cleanText === lastScanned) return;
 
-  const duplicateInfo =
-    activeAppFeature === "scan-to-excel" && typeof findDuplicateInActiveExcelTask === "function"
-      ? findDuplicateInActiveExcelTask(cleanText)
-      : null;
+  let duplicateInfo = null;
+  if (
+    activeAppFeature === "scan-to-excel" &&
+    typeof findDuplicateInActiveExcelTask === "function"
+  ) {
+    duplicateInfo = findDuplicateInActiveExcelTask(cleanText);
+  } else if (
+    activeAppFeature === "1d-to-qr" &&
+    !skipNotesDuplicate &&
+    typeof findDuplicateInQrScanNotes === "function"
+  ) {
+    duplicateInfo = findDuplicateInQrScanNotes(cleanText);
+  }
   const isDup = Boolean(duplicateInfo);
 
   isScanLocked = true;
@@ -405,13 +474,13 @@ function generateQR(text, formatName = "Scan", directFullscreen = false) {
   } else {
     if (statusBadge) {
       statusBadge.style.display = "inline-block";
-      statusBadge.textContent = "QR Siap";
-      statusBadge.classList.add("ready");
-      statusBadge.classList.remove("duplicate");
+      statusBadge.textContent = isDup ? "Double Scan Dibatalkan" : "QR Siap";
+      statusBadge.classList.toggle("ready", !isDup);
+      statusBadge.classList.toggle("duplicate", isDup);
     }
   }
 
-  if (activeAppFeature !== "scan-to-excel") {
+  if (activeAppFeature !== "scan-to-excel" && !isDup) {
     qrWrapper.innerHTML = "";
     new QRCode(qrWrapper, {
       text: cleanText,
@@ -437,12 +506,13 @@ function handleManualSubmit() {
     const rawVal = scannerInput.value.trim();
     const detectedFmt = detectScanFormatType(rawVal);
 
+    clearRecentCopiedScanCooldown();
     isScanLocked = false;
     lastScanned = "";
     pendingScanData = null;
     isPendingScanDuplicate = false;
     resetCandidateScan();
-    generateQR(rawVal, detectedFmt);
+    generateQR(rawVal, detectedFmt, false, activeAppFeature === "1d-to-qr");
     scannerInput.value = "";
   }
 }
@@ -517,20 +587,146 @@ function copyText() {
     setTimeout(() => {
       statusBadge.textContent = isScanLocked ? "Siap Masuk Excel" : "QR Code Siap Scan";
     }, 1500);
+  } else if (statusBadge) {
+    statusBadge.style.display = "inline-block";
+    statusBadge.textContent = "Teks Tersalin!";
+    statusBadge.classList.add("ready");
+    statusBadge.classList.remove("duplicate");
   }
 }
 
-function downloadQR() {
-  const img = qrWrapper.querySelector("img");
-  const canvas = qrWrapper.querySelector("canvas");
-  const dataUrl = img ? img.src : canvas ? canvas.toDataURL("image/png") : null;
-  if (!dataUrl) return;
+function extractQrPngDataUrl() {
+  if (!qrWrapper) return null;
 
+  const canvas = qrWrapper.querySelector("canvas");
+  if (canvas && canvas.width > 0 && canvas.height > 0) {
+    try {
+      const fromCanvas = canvas.toDataURL("image/png");
+      if (fromCanvas && fromCanvas.startsWith("data:image/png")) {
+        return fromCanvas;
+      }
+    } catch (err) {}
+  }
+
+  const img = qrWrapper.querySelector("img");
+  if (img && typeof img.src === "string" && img.src.startsWith("data:image/")) {
+    return img.src;
+  }
+
+  if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    try {
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = img.naturalWidth;
+      tempCanvas.height = img.naturalHeight;
+      const ctx = tempCanvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+        ctx.drawImage(img, 0, 0);
+        return tempCanvas.toDataURL("image/png");
+      }
+    } catch (err) {}
+  }
+
+  return null;
+}
+
+async function downloadQR() {
+  if (isSavingQrPng) return;
+  const dataUrl = extractQrPngDataUrl();
+  if (!dataUrl) {
+    if (typeof showFileExportNotice === "function") {
+      showFileExportNotice("QR Code belum siap disimpan.", true);
+    }
+    return;
+  }
+
+  isSavingQrPng = true;
   triggerHapticFeedback("light");
-  const link = document.createElement("a");
-  link.href = dataUrl;
-  link.download = `QR_${lastScanned}.png`;
-  link.click();
+
+  try {
+    const rawCode = String(
+      lastScanned || (decodedTextEl && decodedTextEl.textContent !== "-" ? decodedTextEl.textContent : "") || "QR"
+    ).trim();
+    const safeCode =
+      rawCode
+        .replace(/[^A-Za-z0-9_\-]/g, "_")
+        .replace(/_+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 48) || "Code";
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
+      now.getDate()
+    ).padStart(2, "0")}_${String(now.getHours()).padStart(2, "0")}${String(
+      now.getMinutes()
+    ).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
+    const fileName = `QR_${safeCode}_${stamp}.png`;
+
+    const isNative = typeof isCapacitorNativeApp === "function" && isCapacitorNativeApp();
+    if (isNative) {
+      const nativePlugin = typeof getNativeFileSavePlugin === "function" ? getNativeFileSavePlugin() : null;
+      if (!nativePlugin) {
+        if (typeof showFileExportNotice === "function") {
+          showFileExportNotice("Fitur simpan native belum aktif. Silakan build ulang APK.", true);
+        }
+        if (statusBadge) {
+          statusBadge.style.display = "inline-block";
+          statusBadge.textContent = "Build ulang APK untuk simpan PNG";
+          statusBadge.classList.add("duplicate");
+          statusBadge.classList.remove("ready");
+        }
+        return;
+      }
+
+      const saveRes = await nativePlugin.saveFile({
+        base64: dataUrl,
+        fileName,
+        mimeType: "image/png",
+        category: "pictures"
+      });
+
+      const savedLoc = saveRes && saveRes.location ? saveRes.location : `Pictures/ScanLens/${fileName}`;
+      if (statusBadge) {
+        statusBadge.style.display = "inline-block";
+        statusBadge.textContent = "PNG Tersimpan ke Galeri";
+        statusBadge.classList.add("ready");
+        statusBadge.classList.remove("duplicate");
+      }
+      if (typeof showFileExportNotice === "function") {
+        showFileExportNotice(`QR tersimpan: ${savedLoc}`, false);
+      }
+      return;
+    }
+
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = fileName;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    if (statusBadge) {
+      statusBadge.style.display = "inline-block";
+      statusBadge.textContent = "PNG Diunduh";
+      statusBadge.classList.add("ready");
+      statusBadge.classList.remove("duplicate");
+    }
+    if (typeof showFileExportNotice === "function") {
+      showFileExportNotice(`Mengunduh ${fileName}...`, false);
+    }
+  } catch (err) {
+    if (statusBadge) {
+      statusBadge.style.display = "inline-block";
+      statusBadge.textContent = "Gagal Simpan PNG";
+      statusBadge.classList.add("duplicate");
+      statusBadge.classList.remove("ready");
+    }
+    if (typeof showFileExportNotice === "function") {
+      showFileExportNotice("Gagal menyimpan gambar PNG. Coba lagi.", true);
+    }
+  } finally {
+    isSavingQrPng = false;
+  }
 }
 
 function resetScan(fromBack = false) {
@@ -540,6 +736,10 @@ function resetScan(fromBack = false) {
       window.history.back();
       return;
     }
+  }
+  const finishedCode = (pendingScanData && pendingScanData.text) || lastScanned;
+  if (finishedCode) {
+    setRecentCopiedScanCooldown(finishedCode, 900);
   }
   isSheetHistoryPushed = false;
   closeFullscreenQrModal();

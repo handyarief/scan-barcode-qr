@@ -675,6 +675,17 @@ function onScanSuccess(decodedText, decodedResult, distanceMeta = null) {
   }
   if (isScanLocked) return;
 
+  const cleanText = String(decodedText || "").trim();
+  if (cleanText.length < 3) return;
+
+  // Cegah re-trigger instan pada kode yang baru saja di-Copy / ditutup
+  if (
+    typeof isRecentCopiedScanBlocked === "function" &&
+    isRecentCopiedScanBlocked(cleanText)
+  ) {
+    return;
+  }
+
   // Wajib auto-fokus tajam dan jarak ±30 cm terpenuhi
   if (!evaluateCameraFocusGate(false)) {
     return;
@@ -684,9 +695,6 @@ function onScanSuccess(decodedText, decodedResult, distanceMeta = null) {
   if (!isScanWithinThirtyCmTarget(resolvedDistMeta)) {
     return;
   }
-
-  const cleanText = String(decodedText || "").trim();
-  if (cleanText.length < 3) return;
 
   const fmt = decodedResult?.result?.format?.formatName || "Terdeteksi";
   const now = Date.now();

@@ -1,4 +1,7 @@
 // 8. Fitur Scan to Excel (Multi-Kolom, Urutan Kolom Otomatis, Anti-Duplikat & Generator .xlsx Murni)
+let appExportNoticeTimer = null;
+let isExcelExporting = false;
+
 function escapeHtmlSafe(str) {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -18,6 +21,89 @@ function showExcelScanToast(msg) {
   excelToastTimer = setTimeout(() => {
     excelScanToast.classList.remove("visible");
   }, 1700);
+}
+
+// Notifikasi mengambang global agar status simpan Excel / PNG terlihat di Hub, Preview, maupun Modal QR
+function showFileExportNotice(msg, isError = false) {
+  if (!msg || typeof document === "undefined" || !document.body) return;
+
+  let toastEl = document.getElementById("app-file-export-toast");
+  if (!toastEl) {
+    toastEl = document.createElement("div");
+    toastEl.id = "app-file-export-toast";
+    toastEl.style.position = "fixed";
+    toastEl.style.left = "50%";
+    toastEl.style.bottom = "calc(24px + env(safe-area-inset-bottom, 0px))";
+    toastEl.style.transform = "translate3d(-50%, 12px, 0)";
+    toastEl.style.zIndex = "9999";
+    toastEl.style.maxWidth = "calc(100vw - 32px)";
+    toastEl.style.padding = "10px 16px";
+    toastEl.style.borderRadius = "999px";
+    toastEl.style.color = "#ffffff";
+    toastEl.style.fontSize = "0.8rem";
+    toastEl.style.fontWeight = "600";
+    toastEl.style.textAlign = "center";
+    toastEl.style.lineHeight = "1.35";
+    toastEl.style.boxShadow = "0 10px 26px rgba(0, 0, 0, 0.36)";
+    toastEl.style.border = "1px solid rgba(255, 255, 255, 0.22)";
+    toastEl.style.pointerEvents = "none";
+    toastEl.style.opacity = "0";
+    toastEl.style.transition = "opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)";
+    document.body.appendChild(toastEl);
+  }
+
+  toastEl.style.background = isError
+    ? "rgba(220, 38, 38, 0.96)"
+    : "rgba(15, 118, 110, 0.96)";
+  toastEl.textContent = msg;
+  toastEl.style.opacity = "1";
+  toastEl.style.transform = "translate3d(-50%, 0, 0)";
+
+  if (appExportNoticeTimer) {
+    clearTimeout(appExportNoticeTimer);
+  }
+  appExportNoticeTimer = setTimeout(() => {
+    if (!toastEl) return;
+    toastEl.style.opacity = "0";
+    toastEl.style.transform = "translate3d(-50%, 12px, 0)";
+  }, isError ? 3400 : 2800);
+}
+
+function getNativeFileSavePlugin() {
+  if (
+    typeof window !== "undefined" &&
+    window.Capacitor &&
+    typeof window.Capacitor.isNativePlatform === "function" &&
+    window.Capacitor.isNativePlatform() &&
+    window.Capacitor.Plugins &&
+    window.Capacitor.Plugins.NativeLens &&
+    typeof window.Capacitor.Plugins.NativeLens.saveFile === "function"
+  ) {
+    return window.Capacitor.Plugins.NativeLens;
+  }
+  return null;
+}
+
+function blobToBase64Data(blob) {
+  return new Promise((resolve, reject) => {
+    try {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === "string" ? reader.result : "";
+        const commaIdx = result.indexOf(",");
+        const base64 = commaIdx >= 0 ? result.slice(commaIdx + 1) : result;
+        if (!base64) {
+          reject(new Error("EMPTY_BASE64"));
+          return;
+        }
+        resolve(base64);
+      };
+      reader.onerror = () => reject(new Error("BLOB_READ_ERROR"));
+      reader.readAsDataURL(blob);
+    } catch (err) {
+      reject(err);
+    }
+  });
 }
 
 function selectExcelTargetColumn(colIdx) {
@@ -59,6 +145,7 @@ function findDuplicateInActiveExcelTask(rawText, taskOverride = null) {
       const cellVal = String(rowArr[cIdx] || "").trim();
       if (cellVal && cellVal === cleanText) {
         return {
+          source: "excel",
           value: cleanText,
           rowNumber: rIdx + 1,
           colIndex: cIdx,
@@ -278,103 +365,142 @@ function buildStoredZipBlob(entries) {
   });
 }
 
-function exportExcelTaskObject(task) {
+async function exportExcelTaskObject(task) {
   if (!task || !Array.isArray(task.rows) || task.rows.length === 0) return;
+  if (isExcelExporting) return;
+  isExcelExporting = true;
 
-  const sheetRows = [
-    ["No", ...task.columns],
-    ...task.rows.map((rowArr, idx) => [
-      idx + 1,
-      ...task.columns.map((_, cIdx) => rowArr[cIdx] || "")
-    ])
-  ];
+  try {
+    const sheetRows = [
+      ["No", ...task.columns],
+      ...task.rows.map((rowArr, idx) => [
+        idx + 1,
+        ...task.columns.map((_, cIdx) => rowArr[cIdx] || "")
+      ])
+    ];
 
-  const rowsXml = sheetRows
-    .map((row, rIdx) => {
-      const rowNum = rIdx + 1;
-      const cellsXml = row
-        .map((val, cIdx) => {
-          const cellRef = `${columnIndexToExcelLetter(cIdx)}${rowNum}`;
-          if (typeof val === "number") {
-            return `<c r="${cellRef}" t="n"><v>${val}</v></c>`;
-          }
-          return `<c r="${cellRef}" t="inlineStr"><is><t>${escapeXmlValue(val)}</t></is></c>`;
-        })
-        .join("");
-      return `<row r="${rowNum}">${cellsXml}</row>`;
-    })
-    .join("");
+    const rowsXml = sheetRows
+      .map((row, rIdx) => {
+        const rowNum = rIdx + 1;
+        const cellsXml = row
+          .map((val, cIdx) => {
+            const cellRef = `${columnIndexToExcelLetter(cIdx)}${rowNum}`;
+            if (typeof val === "number") {
+              return `<c r="${cellRef}" t="n"><v>${val}</v></c>`;
+            }
+            return `<c r="${cellRef}" t="inlineStr"><is><t>${escapeXmlValue(val)}</t></is></c>`;
+          })
+          .join("");
+        return `<row r="${rowNum}">${cellsXml}</row>`;
+      })
+      .join("");
 
-  const colsXml = [
-    `<col min="1" max="1" width="8" customWidth="1"/>`,
-    ...task.columns.map(
-      (_, idx) => `<col min="${idx + 2}" max="${idx + 2}" width="28" customWidth="1"/>`
-    )
-  ].join("\n    ");
+    const colsXml = [
+      `<col min="1" max="1" width="8" customWidth="1"/>`,
+      ...task.columns.map(
+        (_, idx) => `<col min="${idx + 2}" max="${idx + 2}" width="28" customWidth="1"/>`
+      )
+    ].join("\n    ");
 
-  const zipEntries = [
-    {
-      name: "[Content_Types].xml",
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    const zipEntries = [
+      {
+        name: "[Content_Types].xml",
+        content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 </Types>`
-    },
-    {
-      name: "_rels/.rels",
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+      },
+      {
+        name: "_rels/.rels",
+        content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`
-    },
-    {
-      name: "xl/workbook.xml",
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+      },
+      {
+        name: "xl/workbook.xml",
+        content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
     <sheet name="Hasil Scan" sheetId="1" r:id="rId1"/>
   </sheets>
 </workbook>`
-    },
-    {
-      name: "xl/_rels/workbook.xml.rels",
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
 </Relationships>`
-    },
-    {
-      name: "xl/worksheets/sheet1.xml",
-      content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <cols>
     ${colsXml}
   </cols>
   <sheetData>${rowsXml}</sheetData>
 </worksheet>`
+      }
+    ];
+
+    const xlsxBlob = buildStoredZipBlob(zipEntries);
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
+      now.getDate()
+    ).padStart(2, "0")}_${String(now.getHours()).padStart(2, "0")}${String(
+      now.getMinutes()
+    ).padStart(2, "0")}`;
+    const safeBaseName = String(task.name || "Hasil_Scan")
+      .replace(/[^A-Za-z0-9_\-]/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_+|_+$/g, "") || "Hasil_Scan";
+    const fileName = `${safeBaseName}_${stamp}.xlsx`;
+    const xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+    const isNative = typeof isCapacitorNativeApp === "function" && isCapacitorNativeApp();
+    if (isNative) {
+      const nativePlugin = getNativeFileSavePlugin();
+      if (!nativePlugin) {
+        showFileExportNotice("Fitur simpan native belum aktif. Silakan build ulang APK.", true);
+        return;
+      }
+
+      const base64Data = await blobToBase64Data(xlsxBlob);
+      const saveRes = await nativePlugin.saveFile({
+        base64: base64Data,
+        fileName,
+        mimeType: xlsxMime,
+        category: "downloads"
+      });
+
+      if (typeof triggerHapticFeedback === "function") {
+        triggerHapticFeedback("light");
+      }
+      const savedLoc = saveRes && saveRes.location ? saveRes.location : `Downloads/ScanLens/${fileName}`;
+      showFileExportNotice(`Excel tersimpan: ${savedLoc}`, false);
+      return;
     }
-  ];
 
-  const xlsxBlob = buildStoredZipBlob(zipEntries);
-  const url = URL.createObjectURL(xlsxBlob);
-  const now = new Date();
-  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(
-    now.getDate()
-  ).padStart(2, "0")}_${String(now.getHours()).padStart(2, "0")}${String(
-    now.getMinutes()
-  ).padStart(2, "0")}`;
-  const safeBaseName = task.name.replace(/[^A-Za-z0-9_\-]/g, "_") || "Hasil_Scan";
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${safeBaseName}_${stamp}.xlsx`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 2500);
+    const url = URL.createObjectURL(xlsxBlob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showFileExportNotice(`Mengunduh ${fileName}...`, false);
+  } catch (err) {
+    showFileExportNotice("Gagal menyimpan file Excel. Coba lagi.", true);
+  } finally {
+    isExcelExporting = false;
+  }
 }
 
 function exportScannedListToExcel() {

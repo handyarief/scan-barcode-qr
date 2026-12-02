@@ -1,4 +1,4 @@
-// 7B. Fitur Notes Hasil Scan dengan Checklist (Menu 1D to QR)
+// 7B. Fitur Notes Hasil Scan dengan Checklist & Anti-Duplikat (Menu 1D to QR)
 function showQrNotesFeedback(msg, isWarning = false) {
   if (!qrNotesFeedback) return;
   qrNotesFeedback.textContent = msg;
@@ -12,15 +12,44 @@ function showQrNotesFeedback(msg, isWarning = false) {
   }, 1800);
 }
 
+function findDuplicateInQrScanNotes(rawText) {
+  const cleanText = String(rawText || "").trim();
+  if (!cleanText || !Array.isArray(qrScanNotes) || qrScanNotes.length === 0) {
+    return null;
+  }
+
+  for (let i = 0; i < qrScanNotes.length; i += 1) {
+    const existingVal = String(qrScanNotes[i] && qrScanNotes[i].text ? qrScanNotes[i].text : "").trim();
+    if (existingVal && existingVal === cleanText) {
+      return {
+        source: "notes",
+        value: cleanText,
+        index: i,
+        itemNumber: i + 1,
+        id: qrScanNotes[i].id
+      };
+    }
+  }
+  return null;
+}
+
 function addQrScanNote(rawText) {
   const cleanText = String(rawText || "").trim();
-  if (!cleanText) return;
+  if (!cleanText) return false;
+
+  const dupInfo = findDuplicateInQrScanNotes(cleanText);
+  if (dupInfo) {
+    showQrNotesFeedback(`Kode sudah ada di Notes (Urutan #${dupInfo.itemNumber}).`, true);
+    return false;
+  }
+
   qrScanNotes.push({
     id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     text: cleanText,
     checked: false
   });
   renderQrScanNotes();
+  return true;
 }
 
 function toggleQrNoteChecked(noteId) {
