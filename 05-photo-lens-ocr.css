@@ -10,6 +10,7 @@
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
+  contain: layout style;
 }
 
 .photo-lens-overlay.open {
@@ -30,7 +31,7 @@
 
 .lens-top-pill-btn {
   pointer-events: auto;
-  background: rgba(10, 16, 30, 0.72);
+  background: rgba(10, 16, 30, 0.88);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.22);
   padding: 8px 16px;
@@ -38,18 +39,16 @@
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.01em;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
 }
 
 .lens-top-pill-btn:hover:not(:disabled) {
-  background: rgba(30, 41, 59, 0.88);
+  background: rgba(30, 41, 59, 0.94);
 }
 
 .lens-action-close {
   pointer-events: auto;
-  background: rgba(10, 16, 30, 0.72);
+  background: rgba(10, 16, 30, 0.88);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.22);
   width: 38px;
@@ -60,13 +59,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
 }
 
 .lens-action-close:hover:not(:disabled) {
-  background: rgba(30, 41, 59, 0.88);
+  background: rgba(30, 41, 59, 0.94);
 }
 
 /* Penting: padding harus tetap 0 agar kalkulasi koordinat OCR 100% presisi */
@@ -129,7 +126,7 @@
   border: 1.5px solid rgba(52, 211, 153, 0.92);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .ocr-barcode-box:hover {
@@ -141,7 +138,7 @@
   z-index: 3;
   background: rgba(59, 130, 246, 0.38);
   border: 1.5px solid #60a5fa;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.38);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.36);
 }
 
 /* Highlight Garis Teks Rapi Ala Google Lens */
@@ -241,13 +238,11 @@
   z-index: 21;
   display: none;
   align-items: center;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
   padding: 4px 6px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
   white-space: nowrap;
 }
 
@@ -290,18 +285,16 @@
   position: absolute;
   bottom: calc(20px + var(--safe-bottom));
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
   z-index: 26;
-  background: rgba(10, 16, 30, 0.84);
+  background: rgba(10, 16, 30, 0.92);
   color: #f8fafc;
   font-size: 0.77rem;
   font-weight: 600;
   padding: 8px 16px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
   text-align: center;
   max-width: calc(100% - 32px);
   pointer-events: none;

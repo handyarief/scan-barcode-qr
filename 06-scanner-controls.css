@@ -1,11 +1,11 @@
 /* =====================================================================
-   HUD KONTROL KAMERA BAWAH (FLOATING DARK-GLASS BAR ALA CAMSCANNER / LENS)
+   HUD KONTROL KAMERA BAWAH (FLOATING DARK BAR RINGAN TANPA GPU BLUR)
    ===================================================================== */
 .scan-bottom-controls {
   position: absolute;
   bottom: calc(26px + var(--safe-bottom));
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
   width: calc(100% - 32px);
   max-width: 344px;
   z-index: 8;
@@ -15,15 +15,13 @@
   gap: 10px;
   padding: 9px 14px;
   border-radius: 999px;
-  background: rgba(8, 13, 25, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(8, 13, 25, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    0 14px 32px rgba(0, 0, 0, 0.42),
+    0 12px 28px rgba(0, 0, 0, 0.38),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
   pointer-events: auto;
-  transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  transition: opacity 0.18s ease;
 }
 
 /* Angkat posisi HUD kamera secara proporsional di atas peek drawer */
@@ -46,14 +44,14 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
   padding: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f8fafc;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   touch-action: manipulation;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .icon-circle-btn:hover:not(:disabled) {
@@ -69,7 +67,7 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
   background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
   border-color: rgba(254, 243, 199, 0.7);
   color: #0f172a;
-  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.48);
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.45);
 }
 
 #keyboard-toggle-btn.active,
@@ -77,7 +75,7 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
   background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   border-color: rgba(191, 219, 254, 0.6);
   color: #ffffff;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.45);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.42);
 }
 
 .icon-circle-btn:disabled {
@@ -99,12 +97,12 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
   box-shadow:
     0 0 0 3px rgba(8, 13, 25, 0.55),
     0 0 0 5px rgba(255, 255, 255, 0.38),
-    0 8px 20px rgba(0, 0, 0, 0.38);
+    0 8px 18px rgba(0, 0, 0, 0.36);
   touch-action: manipulation;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.16s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+  transition: background 0.14s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .photo-shutter-circle-btn:hover:not(:disabled) {
@@ -122,12 +120,12 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
 }
 
 /* =====================================================================
-   POPOVER KACA GELAP MELAYANG: ZOOM SLIDER & INPUT MANUAL
+   POPOVER GELAP MELAYANG: ZOOM SLIDER & INPUT MANUAL (TANPA GPU BLUR)
    ===================================================================== */
 .zoom-control {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
   bottom: calc(102px + var(--safe-bottom));
   width: calc(100% - 32px);
   max-width: 360px;
@@ -137,12 +135,10 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
   gap: 10px;
   margin: 0;
   padding: 10px 14px;
-  background: rgba(10, 16, 30, 0.84);
+  background: rgba(10, 16, 30, 0.94);
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
   font-size: 0.78rem;
   font-weight: 600;
   color: #e2e8f0;
@@ -212,7 +208,7 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
 .manual-input {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
   bottom: calc(102px + var(--safe-bottom));
   width: calc(100% - 32px);
   max-width: 380px;
@@ -223,11 +219,9 @@ body.excel-text-photo-active .scanner-card.excel-mode .scan-bottom-controls {
   margin: 0;
   padding: 8px;
   border-radius: 16px;
-  background: rgba(10, 16, 30, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+  background: rgba(10, 16, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.44);
 }
 
 .scanner-card.notes-mode .manual-input {
