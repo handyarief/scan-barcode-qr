@@ -2,6 +2,9 @@
 let ocrPreloadPromise = null;
 let startHandleEl = null;
 let endHandleEl = null;
+let isNativeDocumentScanLaunching = false;
+let photoLensResizeObserver = null;
+let photoCopyStatusTimer = null;
 
 function getNativeLensPlugin() {
   if (
@@ -15,6 +18,54 @@ function getNativeLensPlugin() {
     return window.Capacitor.Plugins.NativeLens;
   }
   return null;
+}
+
+function hasNativeDocumentScanner() {
+  const plugin = getNativeLensPlugin();
+  return Boolean(plugin && typeof plugin.scanDocument === "function");
+}
+
+async function detectBarcodeBoxesWithNativeMlKit(rawImageUrl, expectedW, expectedH) {
+  const plugin = getNativeLensPlugin();
+  if (!plugin || typeof plugin.detectBarcodes !== "function" || !rawImageUrl) {
+    return null;
+  }
+
+  try {
+    const res = await withPromiseTimeout(
+      plugin.detectBarcodes({ base64: rawImageUrl }),
+      12000,
+      null
+    );
+    if (!res || !Array.isArray(res.barcodes)) return null;
+
+    const srcW = Number(res.width) || expectedW || 1;
+    const srcH = Number(res.height) || expectedH || 1;
+    const scaleX = expectedW && srcW ? expectedW / srcW : 1;
+    const scaleY = expectedH && srcH ? expectedH / srcH : 1;
+
+    const mapped = res.barcodes
+      .map((item) => {
+        const cleanVal = String(item && item.text ? item.text : "").trim();
+        if (!cleanVal || !item.bbox) return null;
+        const x0 = Math.max(0, (Number(item.bbox.x0) || 0) * scaleX);
+        const y0 = Math.max(0, (Number(item.bbox.y0) || 0) * scaleY);
+        const x1 = Math.max(x0 + 2, (Number(item.bbox.x1) || 0) * scaleX);
+        const y1 = Math.max(y0 + 2, (Number(item.bbox.y1) || 0) * scaleY);
+        if (x1 - x0 < 10 || y1 - y0 < 10) return null;
+        return {
+          type: "barcode",
+          text: cleanVal,
+          format: String(item.format || "BARCODE").toUpperCase(),
+          bbox: { x0, y0, x1, y1 }
+        };
+      })
+      .filter(Boolean);
+
+    return deduplicateBarcodeItems(mapped);
+  } catch (err) {
+    return null;
+  }
 }
 
 async function detectWordBoxesWithNativeMlKit(rawImageUrl, expectedW, expectedH) {
@@ -97,6 +148,10 @@ function removeSelectionHandles() {
 }
 
 function clearPhotoLensState() {
+  if (photoCopyStatusTimer) {
+    clearTimeout(photoCopyStatusTimer);
+    photoCopyStatusTimer = null;
+  }
   ocrWordItems = [];
   ocrSelectionUnits = [];
   selectedOcrIndices = [];
@@ -193,6 +248,10 @@ function closePhotoLensPanel(fromBack = false) {
   }
 
   if (activeAppFeature === "text-to-qr") {
+    if (hasNativeDocumentScanner() && typeof backToMainMenu === "function") {
+      backToMainMenu(true);
+      return;
+    }
     currentRoute = "text-to-qr";
     if (typeof syncHeaderBackButton === "function") {
       syncHeaderBackButton(currentRoute);
@@ -200,7 +259,11 @@ function closePhotoLensPanel(fromBack = false) {
   }
 
   if (!isScanLocked && activeAppFeature !== "menu") {
-    resumeCameraForNextScan();
+    if (isCameraRunning) {
+      resumeCameraForNextScan();
+    } else if (!hasNativeDocumentScanner()) {
+      ensureCameraStarted();
+    }
   }
 }
 
@@ -1609,25 +1672,37 @@ async function applyDetectedPhotoText(rawImageUrl) {
     ocrNaturalWidth = img.naturalWidth || img.width;
     ocrNaturalHeight = img.naturalHeight || img.height;
 
-    let barcodeItems = await detectConfirmedBarcodesFromImage(img, false);
-    if (token !== ocrRunToken) return;
+    let barcodeItems = [];
+    let detectedWords = null;
 
-    // Prioritas 1 (APK): Google ML Kit Text Recognition v2 (super cepat & tajam)
-    let detectedWords = await detectWordBoxesWithNativeMlKit(
-      rawImageUrl,
-      ocrNaturalWidth,
-      ocrNaturalHeight
-    );
-    if (token !== ocrRunToken) return;
+    if (getNativeLensPlugin()) {
+      // Prioritas 1 (APK): Google ML Kit OCR + Barcode paralel tanpa terhambat loop grayscale JS
+      const [nativeWords, nativeBarcodes] = await Promise.all([
+        detectWordBoxesWithNativeMlKit(rawImageUrl, ocrNaturalWidth, ocrNaturalHeight),
+        detectBarcodeBoxesWithNativeMlKit(rawImageUrl, ocrNaturalWidth, ocrNaturalHeight)
+      ]);
+      if (token !== ocrRunToken) return;
 
-    // Prioritas 2 (Cadangan): Tesseract.js
+      detectedWords = nativeWords;
+      if (Array.isArray(nativeBarcodes)) {
+        barcodeItems = nativeBarcodes;
+      } else {
+        barcodeItems = await detectConfirmedBarcodesFromImage(img, false);
+        if (token !== ocrRunToken) return;
+      }
+    } else {
+      barcodeItems = await detectConfirmedBarcodesFromImage(img, false);
+      if (token !== ocrRunToken) return;
+    }
+
+    // Prioritas 2 (Cadangan Web / jika ML Kit tidak mengembalikan teks): Tesseract.js
     if (!Array.isArray(detectedWords) || detectedWords.length === 0) {
       const ocrPrep = buildOcrCanvasFromImage(img, false, barcodeItems);
       detectedWords = await detectWordBoxesWithTesseract(ocrPrep, img, barcodeItems);
       if (token !== ocrRunToken) return;
     }
 
-    if (barcodeItems.length === 0 && detectedWords.length <= 3) {
+    if (barcodeItems.length === 0 && detectedWords.length <= 3 && !getNativeLensPlugin()) {
       const fallbackBarcodes = await detectConfirmedBarcodesFromImage(img, true);
       if (token !== ocrRunToken) return;
       if (fallbackBarcodes.length > 0) {
@@ -1645,6 +1720,20 @@ async function applyDetectedPhotoText(rawImageUrl) {
     selectedOcrIndices = [];
     activeSelectionRange = null;
     renderOcrWordBoxes();
+
+    // Sinkronisasi ulang posisi kotak setelah transisi Activity native selesai menstabilkan viewport
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => {
+        if (token === ocrRunToken && photoLensOverlay && photoLensOverlay.classList.contains("open")) {
+          renderOcrWordBoxes();
+        }
+      });
+    }
+    setTimeout(() => {
+      if (token === ocrRunToken && photoLensOverlay && photoLensOverlay.classList.contains("open")) {
+        renderOcrWordBoxes();
+      }
+    }, 180);
 
     if (ocrWordItems.length > 0) {
       setPhotoLensStatus("", true);
@@ -2219,6 +2308,20 @@ function setupPhotoOcrInteractions() {
 
 setupPhotoOcrInteractions();
 
+function bindPhotoLensStageResizeObserver() {
+  if (photoLensResizeObserver || !photoLensStage || typeof window.ResizeObserver !== "function") {
+    return;
+  }
+  photoLensResizeObserver = new window.ResizeObserver(() => {
+    if (photoLensOverlay && photoLensOverlay.classList.contains("open") && ocrSelectionUnits.length > 0) {
+      renderOcrWordBoxes();
+    }
+  });
+  photoLensResizeObserver.observe(photoLensStage);
+}
+
+bindPhotoLensStageResizeObserver();
+
 window.addEventListener("resize", () => {
   if (photoLensOverlay && photoLensOverlay.classList.contains("open") && ocrSelectionUnits.length > 0) {
     renderOcrWordBoxes();
@@ -2325,7 +2428,92 @@ function cleanSelectedWordTokens(rawWords) {
   return withoutLabels.length > 0 ? withoutLabels : cleaned;
 }
 
+async function launchDirectNativeDocumentScanner(options = {}) {
+  const { fromRetake = false, fallbackToWebCapture = false } = options;
+  const nativeLens = getNativeLensPlugin();
+  if (!nativeLens || typeof nativeLens.scanDocument !== "function") {
+    if (!fromRetake && activeAppFeature === "text-to-qr") {
+      ensureCameraStarted();
+    }
+    return false;
+  }
+
+  if (isNativeDocumentScanLaunching) {
+    return false;
+  }
+  isNativeDocumentScanLaunching = true;
+
+  const hadExistingPhoto = Boolean(
+    fromRetake &&
+      photoLensOverlay &&
+      photoLensOverlay.classList.contains("open") &&
+      capturedPhotoPreview &&
+      capturedPhotoPreview.classList.contains("has-image")
+  );
+
+  try {
+    // Lepas track kamera web sepenuhnya agar tidak bentrok dengan kamera native ML Kit
+    if (typeof stopCameraGracefully === "function") {
+      await stopCameraGracefully();
+    } else {
+      pauseCameraForSingleScan();
+    }
+
+    const docRes = await nativeLens.scanDocument({ pageLimit: 1, includePdf: false });
+    if (docRes && docRes.dataUrl) {
+      if (scannerCard) {
+        scannerCard.style.display = "flex";
+      }
+      clearPhotoLensState();
+      openPhotoLensPanel();
+      applyDetectedPhotoText(docRes.dataUrl);
+      return true;
+    }
+
+    if (!hadExistingPhoto) {
+      if (activeAppFeature === "text-to-qr" && typeof backToMainMenu === "function") {
+        backToMainMenu(true);
+      } else if (activeAppFeature === "scan-to-excel" && !isScanLocked) {
+        ensureCameraStarted();
+      }
+    }
+    return false;
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err || "").toUpperCase();
+    if (msg.includes("CANCELLED") || msg.includes("NO_PAGES")) {
+      if (!hadExistingPhoto) {
+        if (activeAppFeature === "text-to-qr" && typeof backToMainMenu === "function") {
+          backToMainMenu(true);
+        } else if (activeAppFeature === "scan-to-excel" && !isScanLocked) {
+          ensureCameraStarted();
+        }
+      }
+      return false;
+    }
+
+    // Jika Document Scanner tidak tersedia di perangkat, fallback aman ke kamera web
+    if (hadExistingPhoto) {
+      setPhotoLensStatus("Scanner dokumen tidak tersedia di perangkat ini", false);
+      return false;
+    }
+    if (!fallbackToWebCapture && activeAppFeature !== "menu") {
+      if (typeof preloadOcrWorker === "function") {
+        preloadOcrWorker();
+      }
+      ensureCameraStarted();
+    }
+    return fallbackToWebCapture ? "FALLBACK_WEB" : false;
+  } finally {
+    isNativeDocumentScanLaunching = false;
+  }
+}
+
 function retakePhotoOnly() {
+  if (hasNativeDocumentScanner()) {
+    launchDirectNativeDocumentScanner({ fromRetake: true });
+    return;
+  }
+
   ocrRunToken += 1;
   clearPhotoLensState();
   if (photoLensOverlay) {
@@ -2354,26 +2542,13 @@ async function triggerPhotoCapture() {
   }
 
   // Jalur APK Native: buka Google ML Kit Document Scanner (ala CamScanner)
-  const nativeLens = getNativeLensPlugin();
-  if (nativeLens && typeof nativeLens.scanDocument === "function") {
-    pauseCameraForSingleScan();
-    try {
-      const docRes = await nativeLens.scanDocument();
-      if (docRes && docRes.dataUrl) {
-        clearPhotoLensState();
-        openPhotoLensPanel();
-        applyDetectedPhotoText(docRes.dataUrl);
-        return;
-      }
-    } catch (err) {
-      const msg = String(err && err.message ? err.message : err || "").toUpperCase();
-      if (msg.includes("CANCELLED") || msg.includes("NO_PAGES")) {
-        if (!isScanLocked && activeAppFeature !== "menu") {
-          resumeCameraForNextScan();
-        }
-        return;
-      }
-      // Jika Document Scanner tidak tersedia di perangkat, otomatis lanjut ke kamera web
+  if (hasNativeDocumentScanner()) {
+    const scanOutcome = await launchDirectNativeDocumentScanner({
+      fromRetake: false,
+      fallbackToWebCapture: true
+    });
+    if (scanOutcome !== "FALLBACK_WEB") {
+      return;
     }
   }
 
@@ -2451,6 +2626,21 @@ function copyPhotoText() {
     }
     return;
   }
+  if (activeAppFeature === "text-to-qr" && hasNativeDocumentScanner()) {
+    if (typeof triggerHapticFeedback === "function") {
+      triggerHapticFeedback("light");
+    }
+    setPhotoLensStatus("Teks disalin!", false);
+    if (photoCopyStatusTimer) {
+      clearTimeout(photoCopyStatusTimer);
+    }
+    photoCopyStatusTimer = setTimeout(() => {
+      setPhotoLensStatus("", true);
+      photoCopyStatusTimer = null;
+    }, 1600);
+    return;
+  }
+
   closePhotoLensPanel();
   if (activeAppFeature === "1d-to-qr") {
     showQrNotesFeedback("Teks dari foto disalin!", false);
