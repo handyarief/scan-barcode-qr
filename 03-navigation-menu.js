@@ -262,6 +262,9 @@ function resetTransientScannerUI() {
   isExcelTextPhotoMode = false;
   excelPhotoHistoryDepth = 0;
   collapseAllScannerDrawers();
+  if (typeof resetCameraZoomState === "function") {
+    resetCameraZoomState(true);
+  }
   closeExcelPreviewModalOnly();
   closeFullscreenQrModal();
   closeScanSheetOnly();
@@ -369,6 +372,9 @@ function enterExcelTextPhotoMode() {
   if (activeAppFeature !== "scan-to-excel" || isExcelTextPhotoMode) return;
   isExcelTextPhotoMode = true;
   collapseAllScannerDrawers();
+  if (typeof resetCameraZoomState === "function") {
+    resetCameraZoomState(true);
+  }
   resetCandidateScan();
 
   if (scanTopOverlay) scanTopOverlay.style.display = "none";

@@ -7,6 +7,119 @@ let lastFocusGateEvalResult = false;
 let liveCropCanvas = null;
 let liveCropCtx = null;
 
+// State internal zoom hardware/digital & sinkronisasi constraint kamera
+let isHardwareZoomSupported = false;
+let isDigitalZoomActive = false;
+let isContinuousFocusSupported = false;
+let activeDigitalZoomScale = 1;
+let zoomApplySequence = 0;
+let lastZoomChangeAt = 0;
+
+function getActiveCameraVideoTrack() {
+  try {
+    const videoEl = document.querySelector("#reader video");
+    const stream = videoEl && videoEl.srcObject ? videoEl.srcObject : null;
+    if (stream && typeof stream.getVideoTracks === "function") {
+      const tracks = stream.getVideoTracks();
+      if (tracks && tracks.length > 0) {
+        return tracks[0];
+      }
+    }
+  } catch (err) {}
+  return null;
+}
+
+function getTrackCapabilitiesSafe() {
+  try {
+    if (html5QrCode && typeof html5QrCode.getRunningTrackCapabilities === "function") {
+      const caps = html5QrCode.getRunningTrackCapabilities();
+      if (caps) return caps;
+    }
+  } catch (err) {}
+
+  try {
+    const track = getActiveCameraVideoTrack();
+    if (track && typeof track.getCapabilities === "function") {
+      return track.getCapabilities();
+    }
+  } catch (err) {}
+  return null;
+}
+
+async function applyVideoTrackConstraintSafe(constraintObj) {
+  if (!isCameraRunning || !constraintObj || Object.keys(constraintObj).length === 0) {
+    return false;
+  }
+
+  try {
+    if (html5QrCode && typeof html5QrCode.applyVideoConstraints === "function") {
+      await html5QrCode.applyVideoConstraints({
+        advanced: [constraintObj]
+      });
+      return true;
+    }
+  } catch (err) {}
+
+  try {
+    const track = getActiveCameraVideoTrack();
+    if (track && typeof track.applyConstraints === "function") {
+      await track.applyConstraints({
+        advanced: [constraintObj]
+      });
+      return true;
+    }
+  } catch (err) {}
+
+  return false;
+}
+
+function applyDigitalZoomTransform(scaleVal) {
+  const safeScale = Number.isFinite(scaleVal) ? Math.max(1, scaleVal) : 1;
+  activeDigitalZoomScale = safeScale;
+  const videoEl = document.querySelector("#reader video");
+  if (!videoEl) return;
+
+  if (safeScale > 1.001) {
+    videoEl.style.transformOrigin = "center center";
+    videoEl.style.transform = `scale(${safeScale.toFixed(3)})`;
+  } else {
+    videoEl.style.transform = "";
+    videoEl.style.transformOrigin = "";
+  }
+}
+
+function syncZoomUiControls() {
+  if (zoomSlider) {
+    zoomSlider.min = String(minZoomSupported);
+    zoomSlider.max = String(maxZoomSupported);
+    zoomSlider.value = String(currentZoom);
+  }
+  if (zoomValue) {
+    zoomValue.textContent = `${Number(currentZoom).toFixed(1)}x`;
+  }
+  if (autoZoomBtn) {
+    autoZoomBtn.classList.toggle("active", isAutoZoomEnabled);
+  }
+  updateAutoZoomBadge();
+}
+
+function bindZoomSliderEvents() {
+  if (isZoomSliderBound || !zoomSlider) return;
+  isZoomSliderBound = true;
+
+  const onSliderUpdate = (e) => {
+    const rawVal = parseFloat(e.target.value);
+    if (!Number.isFinite(rawVal)) return;
+    if (isAutoZoomEnabled) {
+      stopAutoZoomCycle(true);
+    }
+    applyCameraZoomValue(rawVal);
+  };
+
+  zoomSlider.addEventListener("input", onSliderUpdate);
+  zoomSlider.addEventListener("change", onSliderUpdate);
+}
+
 // Pengaturan Mode Scan (Full, Square, Bar)
 function setScanMode(mode) {
   const validModes = ["full", "square", "bar"];
@@ -40,8 +153,12 @@ function toggleZoomPanel() {
   if (typeof triggerHapticFeedback === "function") {
     triggerHapticFeedback("light");
   }
+  bindZoomSliderEvents();
   const isOpen = zoomBox.classList.toggle("open");
   zoomToggleBtn.classList.toggle("active", isOpen);
+  if (isOpen) {
+    syncZoomUiControls();
+  }
 }
 
 function toggleKeyboardPanel() {
@@ -196,7 +313,7 @@ function evaluateCameraFocusGate(forceFresh = false) {
   } else {
     focusStableFramesCount = 0;
     isCameraFocusedReady = false;
-    if (now - lastRefocusAttemptAt > 900) {
+    if (now - lastZoomChangeAt > 700 && now - lastRefocusAttemptAt > 900) {
       lastRefocusAttemptAt = now;
       triggerAutoFocus(false);
     }
@@ -243,10 +360,7 @@ function startFocusMonitorLoop() {
 function isScanWithinThirtyCmTarget(detectionMeta = null) {
   let sensorDistMeters = null;
   try {
-    const videoEl = document.querySelector("#reader video");
-    const stream = videoEl && videoEl.srcObject ? videoEl.srcObject : null;
-    const track =
-      stream && typeof stream.getVideoTracks === "function" ? stream.getVideoTracks()[0] : null;
+    const track = getActiveCameraVideoTrack();
     if (track && typeof track.getSettings === "function") {
       const settings = track.getSettings();
       if (typeof settings.focusDistance === "number" && settings.focusDistance > 0) {
@@ -303,70 +417,169 @@ function resumeCameraForNextScan() {
       html5QrCode.resume();
     }
     triggerAutoFocus(true);
+    if (isAutoZoomEnabled && !autoZoomTimer) {
+      startAutoZoomCycle(false);
+    }
   } catch (err) {}
 }
 
+function stopAutoZoomCycle(updateUi = true) {
+  if (autoZoomTimer) {
+    clearInterval(autoZoomTimer);
+    autoZoomTimer = null;
+  }
+  isAutoZoomEnabled = false;
+  if (updateUi) {
+    if (autoZoomBtn) {
+      autoZoomBtn.classList.remove("active");
+    }
+    updateAutoZoomBadge();
+  }
+}
+
+function resetCameraZoomState(resetHardware = true) {
+  stopAutoZoomCycle(true);
+  autoZoomDirection = 1;
+  const baseZoom = Number.isFinite(minZoomSupported) && minZoomSupported > 0 ? minZoomSupported : 1;
+  currentZoom = baseZoom;
+  applyDigitalZoomTransform(1);
+  syncZoomUiControls();
+
+  if (resetHardware && isCameraRunning && isHardwareZoomSupported) {
+    const constraint = { zoom: baseZoom };
+    if (isFlashSupported && isFlashOn) {
+      constraint.torch = true;
+    }
+    applyVideoTrackConstraintSafe(constraint).catch(() => {});
+  }
+}
+
+function getAutoZoomTargetMax() {
+  const safeMin = Number.isFinite(minZoomSupported) ? minZoomSupported : 1;
+  const safeMax = Number.isFinite(maxZoomSupported) ? maxZoomSupported : 4;
+  return Math.min(safeMax, Math.max(safeMin + 0.6, 2.6));
+}
+
+function stepAutoZoomOnce() {
+  if (
+    !isAutoZoomEnabled ||
+    !isCameraRunning ||
+    isScanLocked ||
+    activeAppFeature === "menu" ||
+    (typeof isTextPhotoCameraActive === "function" && isTextPhotoCameraActive()) ||
+    currentRoute === "scan-to-excel-hub" ||
+    currentRoute === "scan-to-excel-new" ||
+    document.visibilityState !== "visible" ||
+    (photoLensOverlay && photoLensOverlay.classList.contains("open"))
+  ) {
+    return;
+  }
+
+  const safeMin = Number.isFinite(minZoomSupported) ? minZoomSupported : 1;
+  const targetMax = getAutoZoomTargetMax();
+  if (targetMax <= safeMin + 0.05) return;
+
+  const step = 0.2;
+  let nextZoom = Number(currentZoom) + step * autoZoomDirection;
+
+  if (nextZoom >= targetMax) {
+    nextZoom = targetMax;
+    autoZoomDirection = -1;
+  } else if (nextZoom <= safeMin) {
+    nextZoom = safeMin;
+    autoZoomDirection = 1;
+  }
+
+  applyCameraZoomValue(Number(nextZoom.toFixed(1)));
+}
+
 function toggleAutoZoom() {
-  isAutoZoomEnabled = !isAutoZoomEnabled;
+  if (typeof triggerHapticFeedback === "function") {
+    triggerHapticFeedback("light");
+  }
+
+  if (isAutoZoomEnabled) {
+    stopAutoZoomCycle(true);
+    return;
+  }
+
+  isAutoZoomEnabled = true;
+  const targetMax = getAutoZoomTargetMax();
+  autoZoomDirection = currentZoom >= targetMax - 0.05 ? -1 : 1;
   if (autoZoomBtn) {
-    autoZoomBtn.classList.toggle("active", isAutoZoomEnabled);
+    autoZoomBtn.classList.add("active");
   }
   updateAutoZoomBadge();
+  startAutoZoomCycle(true);
 }
 
 function updateAutoZoomBadge() {
   if (!autoZoomBadge) return;
+  const modeLabel = isDigitalZoomActive ? "Digital" : "Optik";
   autoZoomBadge.textContent = isAutoZoomEnabled
-    ? `Auto Zoom: ${currentZoom.toFixed(1)}x`
-    : `Manual Zoom: ${currentZoom.toFixed(1)}x`;
+    ? `Auto Zoom (${modeLabel}): ${Number(currentZoom).toFixed(1)}x`
+    : `Manual Zoom (${modeLabel}): ${Number(currentZoom).toFixed(1)}x`;
 }
 
 async function applyCameraZoomValue(val) {
-  const clamped = Math.max(minZoomSupported, Math.min(maxZoomSupported, Number(val)));
-  currentZoom = clamped;
+  const safeMin = Number.isFinite(minZoomSupported) ? minZoomSupported : 1;
+  const safeMax = Number.isFinite(maxZoomSupported) ? maxZoomSupported : 4;
+  const parsed = Number(val);
+  if (!Number.isFinite(parsed)) return;
 
-  if (zoomSlider) {
-    zoomSlider.value = clamped;
-  }
-  if (zoomValue) {
-    zoomValue.textContent = `${clamped.toFixed(1)}x`;
-  }
-  updateAutoZoomBadge();
+  const clamped = Math.max(safeMin, Math.min(safeMax, parsed));
+  currentZoom = Number(clamped.toFixed(2));
+  lastZoomChangeAt = Date.now();
+  syncZoomUiControls();
 
-  if (!isCameraRunning || !isZoomSupported) return;
-  try {
-    const advancedConstraint = { zoom: clamped };
-    if (isFocusSupported) {
-      advancedConstraint.focusMode = "continuous";
+  if (!isCameraRunning) {
+    applyDigitalZoomTransform(isDigitalZoomActive ? currentZoom : 1);
+    return;
+  }
+
+  const seq = ++zoomApplySequence;
+
+  if (isHardwareZoomSupported) {
+    applyDigitalZoomTransform(1);
+    const withTorch = isFlashSupported && isFlashOn
+      ? { zoom: currentZoom, torch: true }
+      : { zoom: currentZoom };
+
+    let applied = await applyVideoTrackConstraintSafe(withTorch);
+    if (!applied && isFlashSupported && isFlashOn) {
+      applied = await applyVideoTrackConstraintSafe({ zoom: currentZoom });
     }
-    await html5QrCode.applyVideoConstraints({
-      advanced: [advancedConstraint]
-    });
-  } catch (err) {}
-}
 
-function startAutoZoomCycle() {
-  if (autoZoomTimer) {
-    clearInterval(autoZoomTimer);
-  }
-  autoZoomTimer = setInterval(() => {
-    if (!isAutoZoomEnabled || !isCameraRunning || isScanLocked || document.visibilityState !== "visible") {
+    if (seq !== zoomApplySequence) return;
+
+    if (applied) {
+      isDigitalZoomActive = false;
+      updateAutoZoomBadge();
       return;
     }
-    const targetMax = Math.min(maxZoomSupported, Math.max(minZoomSupported + 0.4, 2.0));
-    const step = 0.2;
-    let nextZoom = currentZoom + step * autoZoomDirection;
 
-    if (nextZoom >= targetMax) {
-      nextZoom = targetMax;
-      autoZoomDirection = -1;
-    } else if (nextZoom <= minZoomSupported) {
-      nextZoom = minZoomSupported;
-      autoZoomDirection = 1;
-    }
+    // Fallback aman ke Digital Zoom bila perangkat menolak hardware zoom
+    isHardwareZoomSupported = false;
+    isDigitalZoomActive = true;
+  }
 
-    applyCameraZoomValue(Number(nextZoom.toFixed(1)));
-  }, 3600);
+  if (seq !== zoomApplySequence) return;
+  isDigitalZoomActive = true;
+  applyDigitalZoomTransform(currentZoom);
+  updateAutoZoomBadge();
+}
+
+function startAutoZoomCycle(triggerImmediately = false) {
+  if (autoZoomTimer) {
+    clearInterval(autoZoomTimer);
+    autoZoomTimer = null;
+  }
+  if (!isAutoZoomEnabled) return;
+
+  if (triggerImmediately) {
+    stepAutoZoomOnce();
+  }
+  autoZoomTimer = setInterval(stepAutoZoomOnce, 900);
 }
 
 // 10. Inisialisasi Kamera Scanner Dual-Engine (ZXing 1D/2D + Native BarcodeDetector Resolusi Penuh)
@@ -428,14 +641,29 @@ const config = {
 
 async function applyFocusConstraint(mode = "continuous", extraConstraint = {}) {
   if (!isCameraRunning) return false;
-  try {
-    await html5QrCode.applyVideoConstraints({
-      advanced: [{ focusMode: mode, ...extraConstraint }]
-    });
-    return true;
-  } catch (err) {
-    return false;
+
+  const baseConstraint = { focusMode: mode, ...extraConstraint };
+  const preservedConstraint = { ...baseConstraint };
+
+  if (isHardwareZoomSupported && Number.isFinite(currentZoom)) {
+    preservedConstraint.zoom = currentZoom;
   }
+  if (isFlashSupported && isFlashOn) {
+    preservedConstraint.torch = true;
+  }
+
+  const appliedMerged = await applyVideoTrackConstraintSafe(preservedConstraint);
+  if (appliedMerged) return true;
+
+  // Fallback: terapkan fokus lalu pulihkan zoom & flash agar tidak ter-reset
+  const appliedBase = await applyVideoTrackConstraintSafe(baseConstraint);
+  if (isHardwareZoomSupported && currentZoom > minZoomSupported + 0.01) {
+    applyVideoTrackConstraintSafe({ zoom: currentZoom }).catch(() => {});
+  }
+  if (isFlashSupported && isFlashOn) {
+    applyVideoTrackConstraintSafe({ torch: true }).catch(() => {});
+  }
+  return appliedBase;
 }
 
 async function triggerAutoFocus(showIndicator = true, clientX = null, clientY = null) {
@@ -449,7 +677,7 @@ async function triggerAutoFocus(showIndicator = true, clientX = null, clientY = 
   }
 
   try {
-    const capabilities = html5QrCode.getRunningTrackCapabilities();
+    const capabilities = getTrackCapabilitiesSafe();
     const supportedModes = Array.isArray(capabilities?.focusMode) ? capabilities.focusMode : [];
     const poiConstraint =
       typeof clientX === "number" && typeof clientY === "number" && scannerViewport
@@ -478,7 +706,9 @@ async function triggerAutoFocus(showIndicator = true, clientX = null, clientY = 
       return;
     }
 
-    await applyFocusConstraint("continuous", poiConstraint);
+    if (supportedModes.length === 0) {
+      await applyFocusConstraint("continuous", poiConstraint);
+    }
   } catch (err) {}
 }
 
@@ -489,7 +719,7 @@ function startAutoFocusLoop() {
   const intervalMs = typeof isTextPhotoCameraActive === "function" && isTextPhotoCameraActive() ? 2200 : 3800;
   autoFocusTimer = setInterval(() => {
     if (isCameraRunning && !isScanLocked && document.visibilityState === "visible") {
-      if (!isCameraFocusedReady) {
+      if (!isCameraFocusedReady && Date.now() - lastZoomChangeAt > 900) {
         triggerAutoFocus(false);
       }
     }
@@ -523,75 +753,97 @@ async function upgradeCameraResolutionIfSupported() {
   } catch (err) {}
 }
 
-function setupCameraCapabilities() {
-  upgradeCameraResolutionIfSupported();
+function configureDigitalZoomFallback() {
+  isHardwareZoomSupported = false;
+  isDigitalZoomActive = true;
+  isZoomSupported = true;
+  minZoomSupported = 1;
+  maxZoomSupported = 4;
+  currentZoom = 1;
+  applyDigitalZoomTransform(1);
+  if (zoomSlider) {
+    zoomSlider.step = "0.1";
+  }
+  syncZoomUiControls();
+  bindZoomSliderEvents();
+}
+
+async function setupCameraCapabilities() {
+  await upgradeCameraResolutionIfSupported();
+  if (!isCameraRunning) return;
+
   resetFocusLockState();
   startFocusMonitorLoop();
+  bindZoomSliderEvents();
 
   try {
-    const capabilities = html5QrCode.getRunningTrackCapabilities();
+    const capabilities = getTrackCapabilitiesSafe();
+    const focusModes = capabilities && Array.isArray(capabilities.focusMode) ? capabilities.focusMode : [];
 
-    if (capabilities && Array.isArray(capabilities.focusMode) && capabilities.focusMode.length > 0) {
-      isFocusSupported = true;
-      triggerAutoFocus(true);
-      startAutoFocusLoop();
-    } else {
-      isFocusSupported = false;
-      triggerAutoFocus(true);
-      startAutoFocusLoop();
-    }
+    isFocusSupported = focusModes.length > 0;
+    isContinuousFocusSupported = focusModes.includes("continuous");
 
     if (capabilities && capabilities.torch) {
       isFlashSupported = true;
-      flashBtn.disabled = false;
-      flashStatus.textContent = isFocusSupported
-        ? "Auto fokus aktif • Flash tersedia — ketuk ikon lampu untuk menyalakan."
-        : "Flash tersedia — ketuk ikon lampu untuk menyalakan.";
+      if (flashBtn) flashBtn.disabled = false;
+      if (flashStatus) {
+        flashStatus.textContent = isFocusSupported
+          ? "Auto fokus aktif • Flash tersedia — ketuk ikon lampu untuk menyalakan."
+          : "Flash tersedia — ketuk ikon lampu untuk menyalakan.";
+      }
     } else {
       isFlashSupported = false;
-      flashBtn.disabled = true;
-      flashStatus.textContent = isFocusSupported
-        ? "Auto fokus aktif • Flash tidak didukung di perangkat ini."
-        : "Flash tidak didukung di kamera/browser ini.";
+      if (flashBtn) flashBtn.disabled = true;
+      if (flashStatus) {
+        flashStatus.textContent = isFocusSupported
+          ? "Auto fokus aktif • Flash tidak didukung di perangkat ini."
+          : "Flash tidak didukung di kamera/browser ini.";
+      }
     }
 
-    if (capabilities && capabilities.zoom) {
+    const zoomCap = capabilities && capabilities.zoom ? capabilities.zoom : null;
+    const capMin = zoomCap && typeof zoomCap.min === "number" ? zoomCap.min : 1;
+    const capMax = zoomCap && typeof zoomCap.max === "number" ? zoomCap.max : 1;
+
+    if (zoomCap && Number.isFinite(capMin) && Number.isFinite(capMax) && capMax > capMin + 0.05) {
+      isHardwareZoomSupported = true;
+      isDigitalZoomActive = false;
       isZoomSupported = true;
-      minZoomSupported = capabilities.zoom.min || 1;
-      maxZoomSupported = Math.min(capabilities.zoom.max || 4, 5);
-      const stepZoom = capabilities.zoom.step || 0.1;
-
-      zoomSlider.min = minZoomSupported;
-      zoomSlider.max = maxZoomSupported;
-      zoomSlider.step = stepZoom;
-      zoomSlider.value = minZoomSupported;
-      currentZoom = Number(minZoomSupported);
-      zoomValue.textContent = `${currentZoom.toFixed(1)}x`;
-      if (autoZoomBtn) {
-        autoZoomBtn.classList.toggle("active", isAutoZoomEnabled);
-      }
-      updateAutoZoomBadge();
-
-      if (!isZoomSliderBound) {
-        isZoomSliderBound = true;
-        zoomSlider.addEventListener("input", async (e) => {
-          isAutoZoomEnabled = false;
-          if (autoZoomBtn) {
-            autoZoomBtn.classList.remove("active");
-          }
-          await applyCameraZoomValue(parseFloat(e.target.value));
-        });
+      minZoomSupported = capMin > 0 ? Number(capMin.toFixed(1)) : 1;
+      maxZoomSupported = Number(Math.min(capMax, 5).toFixed(1));
+      if (maxZoomSupported <= minZoomSupported) {
+        maxZoomSupported = Number((minZoomSupported + 1).toFixed(1));
       }
 
-      startAutoZoomCycle();
+      const rawStep = typeof zoomCap.step === "number" && zoomCap.step > 0 && zoomCap.step <= 0.5
+        ? zoomCap.step
+        : 0.1;
+      if (zoomSlider) {
+        zoomSlider.step = String(rawStep);
+      }
+
+      currentZoom = minZoomSupported;
+      applyDigitalZoomTransform(1);
+      syncZoomUiControls();
     } else {
-      isZoomSupported = false;
-      updateAutoZoomBadge();
+      configureDigitalZoomFallback();
     }
+
+    if (isAutoZoomEnabled) {
+      startAutoZoomCycle(false);
+    }
+
+    triggerAutoFocus(true);
+    startAutoFocusLoop();
   } catch (err) {
     isFlashSupported = false;
-    flashBtn.disabled = true;
-    flashStatus.textContent = "Status flash tidak dapat dideteksi.";
+    isFocusSupported = false;
+    isContinuousFocusSupported = false;
+    if (flashBtn) flashBtn.disabled = true;
+    if (flashStatus) flashStatus.textContent = "Status flash tidak dapat dideteksi.";
+    configureDigitalZoomFallback();
+    triggerAutoFocus(true);
+    startAutoFocusLoop();
   }
 }
 
@@ -603,21 +855,38 @@ async function toggleFlash() {
 
   const nextState = !isFlashOn;
   try {
-    const advancedConstraint = { torch: nextState };
-    if (isFocusSupported) {
-      advancedConstraint.focusMode = "continuous";
+    const mergedConstraint = { torch: nextState };
+    if (isHardwareZoomSupported && Number.isFinite(currentZoom)) {
+      mergedConstraint.zoom = currentZoom;
     }
-    await html5QrCode.applyVideoConstraints({
-      advanced: [advancedConstraint]
-    });
+    if (isContinuousFocusSupported) {
+      mergedConstraint.focusMode = "continuous";
+    }
+
+    let applied = await applyVideoTrackConstraintSafe(mergedConstraint);
+    if (!applied) {
+      applied = await applyVideoTrackConstraintSafe({ torch: nextState });
+      if (applied && isHardwareZoomSupported && currentZoom > minZoomSupported + 0.01) {
+        applyVideoTrackConstraintSafe({ zoom: currentZoom }).catch(() => {});
+      }
+    }
+
+    if (!applied) {
+      throw new Error("TORCH_APPLY_FAILED");
+    }
+
     isFlashOn = nextState;
-    flashBtn.classList.toggle("active", isFlashOn);
-    flashStatus.textContent = isFlashOn
-      ? "Cahaya flash aktif untuk menerangi barcode."
-      : "Cahaya flash dimatikan.";
+    if (flashBtn) flashBtn.classList.toggle("active", isFlashOn);
+    if (flashStatus) {
+      flashStatus.textContent = isFlashOn
+        ? "Cahaya flash aktif untuk menerangi barcode."
+        : "Cahaya flash dimatikan.";
+    }
     triggerAutoFocus(false);
   } catch (err) {
-    flashStatus.textContent = "Gagal mengubah status flash di perangkat ini.";
+    if (flashStatus) {
+      flashStatus.textContent = "Gagal mengubah status flash di perangkat ini.";
+    }
   }
 }
 
@@ -749,6 +1018,12 @@ function buildLiveCropCanvasFromVideo() {
     cropH = Math.min(vh, (guideH / coverScale) * 1.15);
   }
 
+  // Sinkronkan area crop saat Digital Zoom fallback aktif
+  if (isDigitalZoomActive && activeDigitalZoomScale > 1.01) {
+    cropW = Math.max(32, cropW / activeDigitalZoomScale);
+    cropH = Math.max(32, cropH / activeDigitalZoomScale);
+  }
+
   const sx = Math.max(0, Math.floor((vw - cropW) / 2));
   const sy = Math.max(0, Math.floor((vh - cropH) / 2));
   const sw = Math.max(16, Math.min(vw - sx, Math.ceil(cropW)));
@@ -849,6 +1124,8 @@ function startNativeLiveScanner() {
 }
 
 function ensureCameraStarted() {
+  bindZoomSliderEvents();
+
   if (typeof preloadOcrWorker === "function" && typeof isTextPhotoCameraActive === "function" && isTextPhotoCameraActive()) {
     preloadOcrWorker();
   }
@@ -872,14 +1149,16 @@ function ensureCameraStarted() {
       isCameraStarting = false;
       isCameraRunning = true;
       startNativeLiveScanner();
-      setTimeout(setupCameraCapabilities, 350);
+      setTimeout(() => {
+        setupCameraCapabilities();
+      }, 350);
     })
     .catch(() => {
       isCameraStarting = false;
       isCameraRunning = false;
       resetFocusLockState();
-      flashBtn.disabled = true;
-      flashStatus.textContent = "Kamera tidak aktif.";
+      if (flashBtn) flashBtn.disabled = true;
+      if (flashStatus) flashStatus.textContent = "Kamera tidak aktif.";
       const readerEl = document.getElementById("reader");
       if (readerEl) {
         readerEl.innerHTML =
@@ -892,6 +1171,8 @@ function ensureCameraStarted() {
 
 async function stopCameraGracefully() {
   resetFocusLockState();
+  resetCameraZoomState(false);
+
   if (focusMonitorTimer) {
     clearInterval(focusMonitorTimer);
     focusMonitorTimer = null;
@@ -904,12 +1185,11 @@ async function stopCameraGracefully() {
     clearInterval(autoFocusTimer);
     autoFocusTimer = null;
   }
-  if (autoZoomTimer) {
-    clearInterval(autoZoomTimer);
-    autoZoomTimer = null;
-  }
 
   isFlashOn = false;
+  isHardwareZoomSupported = false;
+  isDigitalZoomActive = false;
+  isContinuousFocusSupported = false;
   if (flashBtn) {
     flashBtn.classList.remove("active");
     flashBtn.disabled = true;
@@ -921,3 +1201,5 @@ async function stopCameraGracefully() {
   } catch (err) {}
   isCameraRunning = false;
 }
+
+bindZoomSliderEvents();
