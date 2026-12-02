@@ -1,79 +1,125 @@
 .card {
   background: var(--card);
-  border-radius: 16px;
-  padding: 14px;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: var(--shadow-md);
   margin-bottom: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(226, 232, 240, 0.95);
 }
 
+/* =====================================================================
+   KAMERA FULL-SCREEN EDGE-TO-EDGE ALA CAMSCANNER & GOOGLE LENS
+   ===================================================================== */
 .scanner-card {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
   padding: 0;
-  margin-bottom: 0;
+  margin: 0;
   overflow: hidden;
-  background: #0b1120;
-  border-color: #0b1120;
-  border-radius: 20px;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
-  flex: 1;
+  background: #04070f;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  flex: none;
   display: flex;
   flex-direction: column;
 }
 
+/* Catatan: z-index dibiarkan auto agar #photo-lens-overlay (z-index: 25)
+   dapat melapis di atas kontrol HUD & drawer bawah secara sempurna */
 .scanner-viewport {
   position: relative;
   width: 100%;
+  height: 100%;
   flex: 1;
-  border-radius: 20px;
+  border-radius: 0;
   overflow: hidden;
-  background: #0b1120;
-  min-height: 520px;
+  background: #04070f;
+  min-height: 100%;
   cursor: pointer;
 }
 
+/* Vignette halus di tepi bawah agar HUD kamera selalu kontras terbaca */
+.scanner-viewport::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 220px;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(4, 7, 15, 0.84) 0%,
+    rgba(4, 7, 15, 0.36) 52%,
+    rgba(4, 7, 15, 0) 100%
+  );
+}
+
 #reader {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  min-height: 520px;
+  min-height: 100%;
 }
 
 #reader video {
   width: 100% !important;
   height: 100% !important;
-  min-height: 520px;
+  min-height: 100% !important;
   object-fit: cover !important;
   display: block;
 }
 
 .scanner-card.excel-mode .scanner-viewport,
 .scanner-card.excel-mode #reader,
-.scanner-card.excel-mode #reader video {
-  min-height: 300px;
-}
-
+.scanner-card.excel-mode #reader video,
 .scanner-card.notes-mode .scanner-viewport,
 .scanner-card.notes-mode #reader,
 .scanner-card.notes-mode #reader video {
-  min-height: 330px;
+  min-height: 100%;
+  height: 100%;
 }
 
-/* Cincin Indikator Auto-Fokus Kamera HP */
+/* Cincin Indikator Auto-Fokus Presisi Ala Kamera Native */
 .camera-focus-ring {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 78px;
-  height: 78px;
-  margin-left: -39px;
-  margin-top: -39px;
+  width: 72px;
+  height: 72px;
+  margin-left: -36px;
+  margin-top: -36px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.28);
-  z-index: 6;
+  border: 1.8px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 0 18px rgba(255, 255, 255, 0.24),
+    inset 0 0 10px rgba(255, 255, 255, 0.14);
+  z-index: 7;
   pointer-events: none;
   opacity: 0;
-  transform: scale(1.25);
-  transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+  transform: scale(1.26);
+  transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.camera-focus-ring::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .camera-focus-ring.active {
@@ -83,57 +129,67 @@
 
 .camera-focus-ring.locked {
   border-color: #34d399;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.2),
+    0 0 22px rgba(52, 211, 153, 0.55);
 }
 
-/* Sembunyikan kotak & shading bawaan html5-qrcode agar memakai panduan mode kita */
+.camera-focus-ring.locked::after {
+  background: #34d399;
+}
+
+/* Sembunyikan kotak & shading bawaan html5-qrcode agar memakai reticle optik kita */
 #reader img[alt="Info icon"],
 #reader__dashboard_section,
 #qr-shaded-region {
   display: none !important;
 }
 
-/* Mode Scan di Atas: Full, Square, Bar */
+/* Tab Mode Scan Melayang di Bawah Header Transparan: Full, Square, Bar */
 .scan-top-overlay {
   position: absolute;
-  top: 0;
+  top: calc(64px + var(--safe-top));
   left: 0;
   right: 0;
-  z-index: 5;
-  padding: 16px 16px 24px;
-  background: linear-gradient(to bottom, rgba(11, 17, 32, 0.65), rgba(11, 17, 32, 0));
-  pointer-events: auto;
+  z-index: 6;
+  padding: 6px 16px 10px;
+  background: transparent;
+  pointer-events: none;
 }
 
 .scan-mode-tabs {
+  pointer-events: auto;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  gap: 12px;
-  max-width: 320px;
+  justify-content: space-between;
+  gap: 4px;
+  max-width: 276px;
   margin: 0 auto;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(8, 13, 25, 0.54);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
 }
 
 .mode-tab {
   position: relative;
   flex: 1;
   background: transparent;
-  color: rgba(255, 255, 255, 0.82);
-  padding: 6px 10px;
-  font-size: 0.88rem;
-  font-weight: 500;
+  color: rgba(226, 232, 240, 0.85);
+  padding: 7px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   border-radius: 999px;
   touch-action: manipulation;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.14s ease;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
 }
 
 .mode-tab:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 
@@ -142,10 +198,10 @@
 }
 
 .mode-tab.active {
-  color: #0f172a;
+  color: #0b1220;
   background: #ffffff;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
 }
 
 .mode-tab.active::after {
@@ -156,7 +212,11 @@
   display: none;
 }
 
-/* Panduan Area Scan per Mode: bagian dalam selalu clear/transparan, bagian luar agak gelap */
+/* =====================================================================
+   PANDUAN RETICLE OPTIK (GEOMETRI PRESISI SESUAI 10-camera-scanner.js)
+   - Square: 248px x 248px di tengah viewport
+   - Bar: calc(100% - 36px) x 104px di tengah viewport
+   ===================================================================== */
 .scan-guide {
   position: absolute;
   top: 50%;
@@ -165,50 +225,52 @@
   pointer-events: none;
   z-index: 3;
   background: transparent;
-  transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease, box-shadow 0.22s ease;
+  overflow: visible;
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), height 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease, box-shadow 0.24s ease;
 }
 
 .guide-corner {
   position: absolute;
-  width: 18px;
-  height: 18px;
-  border-color: rgba(255, 255, 255, 0.92);
+  width: 26px;
+  height: 26px;
+  border-color: #ffffff;
   border-style: solid;
   border-width: 0;
   opacity: 0;
-  transition: opacity 0.2s ease;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.65));
+  transition: opacity 0.22s ease;
 }
 
 .corner-tl {
   top: -2px;
   left: -2px;
-  border-top-width: 3px;
-  border-left-width: 3px;
-  border-top-left-radius: 4px;
+  border-top-width: 3.5px;
+  border-left-width: 3.5px;
+  border-top-left-radius: 12px;
 }
 
 .corner-tr {
   top: -2px;
   right: -2px;
-  border-top-width: 3px;
-  border-right-width: 3px;
-  border-top-right-radius: 4px;
+  border-top-width: 3.5px;
+  border-right-width: 3.5px;
+  border-top-right-radius: 12px;
 }
 
 .corner-bl {
   bottom: -2px;
   left: -2px;
-  border-bottom-width: 3px;
-  border-left-width: 3px;
-  border-bottom-left-radius: 4px;
+  border-bottom-width: 3.5px;
+  border-left-width: 3.5px;
+  border-bottom-left-radius: 12px;
 }
 
 .corner-br {
   bottom: -2px;
   right: -2px;
-  border-bottom-width: 3px;
-  border-right-width: 3px;
-  border-bottom-right-radius: 4px;
+  border-bottom-width: 3.5px;
+  border-right-width: 3.5px;
+  border-bottom-right-radius: 12px;
 }
 
 .scanner-viewport.mode-full .scan-guide {
@@ -222,10 +284,10 @@
 .scanner-viewport.mode-square .scan-guide {
   width: 248px;
   height: 248px;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 14px;
   background: transparent;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 0 0 9999px rgba(4, 7, 15, 0.56);
 }
 
 .scanner-viewport.mode-square .guide-corner {
@@ -235,17 +297,56 @@
 .scanner-viewport.mode-bar .scan-guide {
   width: calc(100% - 36px);
   height: 104px;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
   background: transparent;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 0 0 9999px rgba(4, 7, 15, 0.56);
 }
 
 .scanner-viewport.mode-bar .guide-corner {
   opacity: 1;
 }
 
-.scan-laser,
+/* Garis Laser Scan Optik Halus untuk Mode Square & Bar */
+.scan-laser {
+  display: none;
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 12%;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(56, 189, 248, 0) 0%,
+    rgba(56, 189, 248, 0.92) 50%,
+    rgba(56, 189, 248, 0) 100%
+  );
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+  pointer-events: none;
+}
+
+.scanner-viewport.mode-square .scan-laser,
+.scanner-viewport.mode-bar .scan-laser {
+  display: block;
+  animation: scanLaserSweep 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes scanLaserSweep {
+  0% {
+    top: 10%;
+    opacity: 0.35;
+  }
+  50% {
+    top: 88%;
+    opacity: 1;
+  }
+  100% {
+    top: 10%;
+    opacity: 0.35;
+  }
+}
+
 .auto-zoom-badge {
   display: none;
 }
@@ -253,27 +354,27 @@
 /* Toast Cepat Saat Scan Masuk ke Excel */
 .excel-scan-toast {
   position: absolute;
-  top: 66px;
+  top: calc(118px + var(--safe-top));
   left: 50%;
-  transform: translateX(-50%) translateY(-8px);
-  z-index: 9;
-  background: rgba(21, 128, 61, 0.92);
+  transform: translateX(-50%) translateY(-10px);
+  z-index: 11;
+  background: rgba(16, 185, 129, 0.92);
   color: #ffffff;
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 600;
-  padding: 8px 15px;
+  padding: 9px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
-  max-width: calc(100% - 28px);
+  max-width: calc(100% - 32px);
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .excel-scan-toast.visible {

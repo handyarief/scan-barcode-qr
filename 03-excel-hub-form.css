@@ -1,32 +1,50 @@
-/* Hub Scan to Excel: Tombol + New Task & Daftar Task Berjalan */
+/* Hub Scan to Excel: Tombol Buat Task Baru & Daftar Task Berjalan */
 .excel-hub-view {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-bottom: 16px;
+  padding-bottom: 18px;
 }
 
 .excel-new-task-btn {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 14px;
   text-align: left;
-  padding: 16px;
-  border-radius: 18px;
+  padding: 16px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
   touch-action: manipulation;
-  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 55%, #166534 100%);
   color: #ffffff;
   box-shadow:
-    0 10px 22px rgba(22, 163, 74, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    0 14px 28px rgba(22, 163, 74, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.16s ease;
+}
+
+.excel-new-task-btn::before {
+  content: "";
+  position: absolute;
+  top: -32px;
+  right: -28px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
 }
 
 .excel-new-task-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
+  background: linear-gradient(135deg, #15803d 0%, #14532d 100%);
   transform: translateY(-1px);
+  box-shadow:
+    0 18px 32px rgba(22, 163, 74, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
 .excel-new-task-btn:active:not(:disabled) {
@@ -34,11 +52,14 @@
 }
 
 .new-task-plus-icon {
+  position: relative;
+  z-index: 1;
   width: 46px;
   height: 46px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.22);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -46,32 +67,54 @@
 }
 
 .new-task-btn-text {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
+  flex: 1;
 }
 
 .new-task-btn-title {
-  font-size: 1.02rem;
+  font-size: 1rem;
   font-weight: 700;
+  letter-spacing: -0.015em;
   color: #ffffff;
 }
 
 .new-task-btn-sub {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.35;
+}
+
+.new-task-chevron {
+  position: relative;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #ffffff;
 }
 
 .excel-running-section {
-  background: #ffffff;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  padding: 14px;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 20px;
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  padding: 16px;
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  flex: 1;
 }
 
 .excel-running-header {
@@ -79,12 +122,28 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.excel-running-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .excel-running-title {
-  font-size: 0.92rem;
+  font-size: 0.94rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text);
+}
+
+.excel-running-subtitle {
+  font-size: 0.73rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .excel-running-list {
@@ -97,22 +156,33 @@
 .excel-running-empty {
   text-align: center;
   color: var(--muted);
-  font-size: 0.82rem;
-  padding: 24px 12px;
-  background: #f8fafc;
-  border-radius: 12px;
-  border: 1px dashed var(--border);
-  line-height: 1.45;
+  font-size: 0.81rem;
+  padding: 32px 16px;
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-radius: 16px;
+  border: 1.5px dashed #cbd5e1;
+  line-height: 1.55;
+}
+
+.excel-running-empty strong {
+  color: #15803d;
 }
 
 .excel-task-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 14px;
+  gap: 11px;
+  padding: 13px;
+  border-radius: 16px;
   border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.excel-task-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
 }
 
 .excel-task-card-info {
@@ -124,8 +194,9 @@
 }
 
 .excel-task-card-title {
-  font-size: 0.94rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -133,9 +204,10 @@
 }
 
 .excel-task-card-meta {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--muted);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .excel-task-card-actions {
@@ -150,6 +222,11 @@
 .excel-task-download-btn,
 .excel-task-del-btn {
   touch-action: manipulation;
+  font-weight: 600;
+  padding: 8px 6px;
+  font-size: 0.74rem;
+  border-radius: 10px;
+  text-align: center;
 }
 
 .excel-task-open-btn:active:not(:disabled),
@@ -160,26 +237,19 @@
 }
 
 .excel-task-open-btn {
-  background: #16a34a;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
   color: #ffffff;
-  padding: 8px 6px;
-  font-size: 0.75rem;
-  border-radius: 9px;
-  text-align: center;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.22);
 }
 
 .excel-task-open-btn:hover:not(:disabled) {
-  background: #15803d;
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
 }
 
 .excel-task-preview-btn {
   background: #eff6ff;
   color: #1d4ed8;
   border: 1px solid #bfdbfe;
-  padding: 8px 6px;
-  font-size: 0.75rem;
-  border-radius: 9px;
-  text-align: center;
 }
 
 .excel-task-preview-btn:hover:not(:disabled) {
@@ -187,34 +257,45 @@
 }
 
 .excel-task-download-btn {
-  background: #0f62fe;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;
-  padding: 8px 6px;
-  font-size: 0.75rem;
-  border-radius: 9px;
-  text-align: center;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
 }
 
 .excel-task-download-btn:hover:not(:disabled) {
-  background: #0353e9;
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
 }
 
 .excel-task-download-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
 .excel-task-del-btn {
-  background: #fee2e2;
+  background: #fef2f2;
   color: #dc2626;
-  padding: 8px 6px;
-  font-size: 0.75rem;
-  border-radius: 9px;
-  text-align: center;
+  border: 1px solid #fecaca;
 }
 
 .excel-task-del-btn:hover:not(:disabled) {
-  background: #fecaca;
+  background: #fee2e2;
+}
+
+.excel-back-home-btn {
+  margin-top: auto;
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--border);
+  color: #334155;
+  box-shadow: var(--shadow-sm);
+}
+
+.excel-back-home-btn:hover:not(:disabled) {
+  background: #ffffff;
+  color: var(--text);
 }
 
 /* Modal Preview Excel Hasil Scan */
@@ -222,7 +303,7 @@
   position: fixed;
   inset: 0;
   z-index: 45;
-  background: #ffffff;
+  background: #f8fafc;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -256,6 +337,7 @@
 .excel-preview-title-group h2 {
   font-size: 1.08rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -264,6 +346,7 @@
 
 .excel-preview-subtitle {
   font-size: 0.78rem;
+  font-weight: 500;
   color: var(--muted);
   margin-top: 3px;
 }
@@ -282,8 +365,9 @@
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   border: 1px solid #cbd5e1;
-  border-radius: 12px;
+  border-radius: 16px;
   background: #ffffff;
+  box-shadow: var(--shadow-sm);
 }
 
 .excel-preview-table {
@@ -297,11 +381,11 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #15803d;
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
   color: #ffffff;
   font-weight: 700;
-  padding: 9px 10px;
-  border-right: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 10px 12px;
+  border-right: 1px solid rgba(255, 255, 255, 0.2);
   border-bottom: 1px solid #166534;
   white-space: nowrap;
 }
@@ -311,7 +395,7 @@
 }
 
 .excel-preview-table td {
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-right: 1px solid #e2e8f0;
   border-bottom: 1px solid #e2e8f0;
   color: var(--text);
@@ -330,23 +414,26 @@
   display: grid;
   grid-template-columns: 1fr 1.6fr;
   gap: 10px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .excel-preview-dl-btn {
-  background: #16a34a;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
   color: #ffffff;
   touch-action: manipulation;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(22, 163, 74, 0.25);
 }
 
 .excel-preview-dl-btn:hover:not(:disabled) {
-  background: #15803d;
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
 }
 
 .excel-preview-dl-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
@@ -355,22 +442,36 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding-bottom: 16px;
+  padding-bottom: 18px;
 }
 
 .new-excel-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 15px;
   margin-bottom: 0;
+  padding: 18px;
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.new-excel-card-header {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .new-excel-card-title {
-  font-size: 1.05rem;
+  font-size: 1.06rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--text);
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
+}
+
+.new-excel-card-sub {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 3px;
 }
 
 .form-group {
@@ -380,24 +481,28 @@
 }
 
 .form-label {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
-  color: var(--text);
+  color: #334155;
 }
 
 .form-text-input {
   width: 100%;
-  padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font-size: 0.94rem;
+  padding: 12px 13px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  font-weight: 500;
   color: var(--text);
-  background: #ffffff;
+  background: #f8fafc;
   outline: none;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
 .form-text-input:focus {
   border-color: var(--primary);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .col-count-stepper {
@@ -407,12 +512,13 @@
 }
 
 .stepper-btn {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border-radius: 11px;
-  background: #e2e8f0;
-  color: #1e293b;
+  border-radius: 12px;
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
   font-size: 1.25rem;
   font-weight: 700;
   display: inline-flex;
@@ -422,7 +528,7 @@
 }
 
 .stepper-btn:hover:not(:disabled) {
-  background: #cbd5e1;
+  background: #e2e8f0;
 }
 
 .stepper-btn:active:not(:disabled) {
@@ -431,18 +537,20 @@
 
 .col-count-stepper input[type="number"] {
   flex: 1;
-  height: 42px;
+  height: 44px;
   text-align: center;
-  font-size: 1rem;
+  font-size: 1.02rem;
   font-weight: 700;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
   outline: none;
-  background: #ffffff;
+  background: #f8fafc;
+  color: var(--text);
 }
 
 .col-count-stepper input[type="number"]:focus {
   border-color: var(--primary);
+  background: #ffffff;
 }
 
 .col-names-list {
@@ -463,42 +571,46 @@
 }
 
 .col-name-badge {
-  min-width: 68px;
-  font-size: 0.76rem;
+  min-width: 70px;
+  font-size: 0.74rem;
   font-weight: 700;
   color: #15803d;
   background: #dcfce7;
-  padding: 6px 8px;
-  border-radius: 8px;
+  border: 1px solid #bbf7d0;
+  padding: 7px 8px;
+  border-radius: 10px;
   text-align: center;
   flex-shrink: 0;
 }
 
 .col-name-item input {
   flex: 1;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  padding: 10px 12px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
   font-size: 0.88rem;
   outline: none;
-  background: #ffffff;
+  background: #f8fafc;
+  color: var(--text);
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
 
 .col-name-item input:focus {
   border-color: var(--primary);
+  background: #ffffff;
 }
 
 /* Kartu Ceklis Input Kolom (Aktif saat jumlah kolom > 1) */
 .seq-checkbox-card {
-  padding: 12px;
-  border-radius: 12px;
+  padding: 13px;
+  border-radius: 14px;
   border: 1.5px solid #86efac;
-  background: #f0fdf4;
+  background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
   transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
 }
 
 .seq-checkbox-card.disabled {
-  opacity: 0.55;
+  opacity: 0.62;
   border-color: var(--border);
   background: #f8fafc;
 }
@@ -534,20 +646,30 @@
 }
 
 .seq-checkbox-title {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: var(--text);
 }
 
 .seq-checkbox-desc {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   color: var(--muted);
-  line-height: 1.38;
+  line-height: 1.4;
 }
 
 .new-excel-form-actions {
   display: grid;
-  grid-template-columns: 1fr 1.4fr;
+  grid-template-columns: 1fr 1.5fr;
   gap: 10px;
   margin-top: 4px;
+}
+
+.start-scan-primary-btn {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(22, 163, 74, 0.26);
+}
+
+.start-scan-primary-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #15803d 0%, #166534 100%);
 }
